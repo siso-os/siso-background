@@ -146,3 +146,9 @@ Publish the site: `tools/site.sh` builds it into `site/` (the breakdown at `/`, 
 
 Made by [SISO](https://www.sisolabs.space). Code: MIT. The photo art under `art/isles/marina` and `art/isles/fx` is
 MIT, from an earlier SISO project.
+
+<!-- siso-os:ask -->
+---
+
+Want this set up for your business? [Talk to us](https://www.sisolabs.space/book-demo/?for=software&from=siso-background)
+<!-- /siso-os:ask -->
