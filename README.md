@@ -18,6 +18,23 @@ in code, and 108 paintings (most graded for day, dusk and night, 209 images) dra
 the SISO lion crest on the home island. Time is the only state, so any second of the scene looks the same on every
 machine.
 
+<!-- siso-bigger:start siso-background. Written by bigger.py from bigger.json in SISO's platform repo. Edit it there, not here. -->
+## The bigger picture
+
+<a href="https://www.sisolabs.space/ecosystem/zoom/#siso-background"><picture><source media="(max-width: 600px)" srcset="https://www.sisolabs.space/ecosystem/zoom/siso-background-phone.svg"><img src="https://www.sisolabs.space/ecosystem/zoom/siso-background.svg" width="820" alt="A slow zoom out from Background, to the part of SISO it belongs to, to all seven parts, to every kind of business."></picture></a>
+
+Agents are going to run a lot of the world's businesses. They'll need software that's right, tools they can trust, and somewhere to look things up. We build those parts, in the open where we can, and each one makes the others better. The aim: any business says how it works, and gets a system of its own.
+
+| | Background |
+|---|---|
+| **Where it fits** | One of two tools in UI Hub, which makes the screens good. |
+| **Today** | A living sky war drawn in code: 15 scenes that run by themselves, and about 80 pieces you can take apart. |
+| **At 100 times the size** | Whole worlds made by agents, with every island, ship and sky free to take. |
+| **The impossible job** | If you can picture a place, an agent can build it, and you can fly around inside. |
+
+The last two rows are where we're heading, not what it does yet. [See how all the parts fit together](https://www.sisolabs.space/ecosystem/).
+<!-- siso-bigger:end -->
+
 ## The story
 
 Left alone, the scene plays a 5½-minute loop: 15 beats, one after another. The camera flies itself and the hour
