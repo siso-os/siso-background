@@ -3,6 +3,8 @@
 // and near (the foreground boats). Each layer is drawn far to near in depth bins; after each bin the haze of that
 // depth is laid over everything already in the layer, so farther things collect more of it. Then the water mirrors
 // the layer, lights throw streaks down the night sea, and bright lights bloom.
+//
+// The layers draw at the screen's own pixels (up to 2 per CSS pixel), so the paintings stay as sharp as they are.
 
 import { drawAsset, byId } from '../assets/registry.js';
 import { spriteSlot } from '../core/sprites.js';
@@ -13,7 +15,8 @@ import { Director } from './director.js';
 import { Backdrop } from './backdrop.js';
 import { css } from '../core/paint.js';
 import { clamp } from '../core/rng.js';
-import { mirror, grab, bright, bloom, streaks, scratchCanvas } from './water.js';
+import { mirror, grab, bright, glow, streaks, scratchCanvas } from './water.js';
+import { FX } from '../assets/fx/_lib.js';
 
 // The threshold for the night streaks follows the dark: at night any lit window (above about 30%) throws a streak; in
 // daylight only near-white (about 85%) does, so sunlit walls stay in the mirror and do not turn into light columns.
@@ -46,9 +49,17 @@ const CARRY = {
   'city.lion-ring': { slot: 'crest', at: [0, -0.3], fit: ['w', 0.17] },   // the home island's crest, on its rock face
 };
 
+// What one effect costs at full detail, in draws (counted in the story's busiest moments; a trail by its length). A frame whose
+// effects on screen add up to more than FX_BUDGET draws them all at a lower detail (FX.detail), so a crowded moment
+// (the hellfire's hundred missiles) stays inside a frame instead of stalling it. A draw is about 3 us of script and as
+// much again on the GPU: the budget keeps the effects near 4 ms, with the rest of the frame (about 700 draws) beside
+// them. Worked out from the frame's items before any is drawn, so a still and the live frame at the same moment match.
+const FX_COST = { explosion: 72, fireball: 75, splash: 57, debris: 30, dust: 16, fire: 35, smoke: 40, intercept: 42, wake: 61, 'shield-hit': 39, embers: 12 };
+const FX_BUDGET = 1300;
+
 export class Renderer {
   // canvases: { sky, far, mid, main, near }; opts: { seed, preserve, skyPx (max backdrop pixels), dpr }
-  constructor(canvases, { seed = 0, preserve = false, skyPx = 2.0e6, dpr = 1.5 } = {}) {
+  constructor(canvases, { seed = 0, preserve = false, skyPx = 2.0e6, dpr = 2 } = {}) {
     this.c = canvases;
     this.seed = seed;
     this.skyPx = skyPx;
@@ -64,6 +75,7 @@ export class Renderer {
     this.W = Math.round(cssW * d); this.H = Math.round(cssH * d);
     this.cssW = cssW; this.cssH = cssH;
     for (const l of LAYERS) { const c = this.c[l.id]; if (c.width !== this.W || c.height !== this.H) { c.width = this.W; c.height = this.H; } }
+    FX.dpr = this.W / cssW;   // effects judge their detail in CSS pixels
     const native = cssW * cssH * (window.devicePixelRatio || 1) ** 2;
     const s = Math.min(1, Math.sqrt(this.skyPx / native)) * (window.devicePixelRatio || 1);
     this.skyW = Math.max(2, Math.round(cssW * s)); this.skyH = Math.max(2, Math.round(cssH * s));
@@ -89,7 +101,14 @@ export class Renderer {
     }
     st.items = items.length;
     const per = { far: [], mid: [], main: [], near: [] };
-    for (const it of items) per[layerOf(it.z).id].push(it);
+    let cost = 0;
+    const onScreen = (it) => { const X = v.sx(it.x || 0, it.z || 1); return X > -0.5 * v.W && X < 1.5 * v.W; };
+    for (const it of items) {
+      per[layerOf(it.z).id].push(it);
+      if (it.id && it.id.startsWith('fx.') && onScreen(it)) cost += it.id === 'fx.trail' ? 12 + Math.min(900, it.extra?.len ?? 400) / 13 : FX_COST[it.id.slice(3)] || 0;
+    }
+    FX.detail = Math.max(0.15, Math.min(1, FX_BUDGET / Math.max(1, cost)));
+    st.fx = { cost, detail: FX.detail };
     for (const l of LAYERS) {
       const a = performance.now();
       const list = per[l.id].sort((p, q) => p.z - q.z);
@@ -127,10 +146,11 @@ export class Renderer {
       }
       const next = b + 1 < Hz.length ? Hz[b + 1] : 0;
       const a = 1 - (1 - Hz[b]) / (1 - next);
-      if (a > 0.004 && box.top < box.bottom) {
+      const y0 = Math.max(0, box.top - 2), y1 = Math.min(H, box.bottom + 2);   // on screen only
+      if (a > 0.004 && y0 < y1) {
         g.globalCompositeOperation = 'source-atop';
         g.fillStyle = css(L.haze, a);
-        g.fillRect(0, Math.max(0, box.top - 2), W, Math.min(H, box.bottom + 2) - Math.max(0, box.top - 2));
+        g.fillRect(0, y0, W, y1 - y0);
         g.globalCompositeOperation = 'source-over';
       }
     }
@@ -167,7 +187,7 @@ export class Renderer {
     for (const it of overlays) {
       try { g.save(); it.draw(g, v, L, t); } catch (e) { this.err(e); } finally { g.restore(); }
     }
-    if (b) bloom(g, b, W, H, lit * (l.id === 'near' ? 0.6 : 1));
+    if (b) glow(g, b, W, H, lit * (l.id === 'near' ? 0.6 : 1));
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     return n;
@@ -203,16 +223,13 @@ export class Renderer {
     const o = { t, p, state, seed: it.seed || 0, L, lit: flip ? -L.side : L.side, scale: sc, ...(it.extra || {}), ...((ov && ov.extra) || {}) };
     const rot = (it.rot || 0) + ((ov && ov.rot) || 0);   // radians, clockwise on screen, about the anchor
 
-    // a boat on the water: its wake first, then itself drawn once into a scratch canvas so it can be mirrored
-    if (it.wake && it.speed > 0) {
-      const dir = flip ? -1 : 1;
-      this.item(g, { id: 'fx.wake', x: it.x - dir * w * s * 0.42, y: 0, z: z - 0.001, s, flip, extra: { speed: it.speed, length: w * s * 2.2 } }, v, L, t, marks, box);
-    }
+    // a boat on the water (its wake is its own item, astern of it: world.js wakeOf), drawn once into a scratch canvas
+    // so it can be mirrored
     if (it.reflect && Y < v.H && Y > 0) {
       const pad = 4;
       const cw = Math.ceil(w * sc + pad * 2), ch = Math.ceil(h * sc * 1.25 + pad * 2);
       if (cw > 2 && ch > 2 && cw < v.W * 1.5) {
-        const S = scratchCanvas('item', cw, ch);
+        const S = scratchCanvas('item', cw, ch, true);
         const sg = S.getContext('2d');
         sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, S.width, S.height);
         sg.setTransform(flip ? -sc : sc, 0, 0, sc, cw / 2, ch - pad);
@@ -220,7 +237,7 @@ export class Renderer {
         sg.setTransform(1, 0, 0, 1, 0, 0);
         const left = Math.round(X - cw / 2), top = Math.round(Y - (ch - pad));
         mirror(g, S, 0, 0, cw, ch - pad, Y, { squash: 0.9, alpha: 0.42, amp: Math.max(0.6, 2.2 * sc), slice: Math.max(1, Math.round(v.k * 1.5)), t, phase: it.x * 0.01, dx: left, depth: (ch - pad) * 0.9 });
-        g.drawImage(S, left, top);
+        g.drawImage(S, 0, 0, cw, ch, left, top, cw, ch);
         box.top = Math.min(box.top, top); box.bottom = Math.max(box.bottom, Y + 4);
         return true;
       }

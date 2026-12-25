@@ -48,7 +48,7 @@ export default {
         const fx = sg * 3.6 + sg * 30, fy = py - 60;
         const from = [H.x + hs * TOWER_K * fx, H.y + bobH(T) + hs * (TOWER_Y + TOWER_K * fy), H.z];
         // two from each port firing, the second a beat later and higher: a stream that climbs well above the tower
-        // before it turns (the owner's art direction, 20 Nov: "an exaggerated rising stream of glowing trails")
+        // before it turns
         for (const k of [0, 1]) {
           const fl = r.range(3.8, 4.8) + k * 0.5, th = T + k * 0.18 + fl;
           const engines = r() < 0.25;

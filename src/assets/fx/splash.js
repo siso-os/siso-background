@@ -6,7 +6,7 @@ import { rng, clamp, smooth, foamColor, puffTinted, put, ballistic, css, mix, lo
 const DUR = { shell: 1.8, big: 2.8 };
 
 export function splash(ctx, o, { p = 0.5, seed = 0, H = 70, dur = 1.8, S = 1 } = {}) {
-  const T = p * dur, L = o.L, r = rng(seed * 23 + 4), q = lod(o), lit = o.lit || 1;
+  const T = p * dur, L = o.L, r = rng(seed * 23 + 4), q = lod(o, H * S * 1.4), lit = o.lit || 1;
   const g = 260 * S, v0 = Math.sqrt(2 * g * H * S);
   const white = foamColor(L, 0.72), shade = foamColor(L, -0.4);
   const mist = { key: `splash-mist|${L.q}|${lit}`, lit: white, shadow: shade, l: [lit * 0.48, -0.65, 0.56] };
@@ -24,7 +24,7 @@ export function splash(ctx, o, { p = 0.5, seed = 0, H = 70, dur = 1.8, S = 1 } =
   ctx.restore();
 
   ctx.lineCap = 'round';
-  const ripples = Math.round(20 + 8 * q);
+  const ripples = Math.round(3 + 17 * q);
   for (let i = 0; i < ripples; i++) {
     const a = (i + r.range(-0.3, 0.3)) * TAU / ripples;
     const b = a + r.range(0.07, 0.38);
@@ -42,7 +42,7 @@ export function splash(ctx, o, { p = 0.5, seed = 0, H = 70, dur = 1.8, S = 1 } =
   ctx.rect(-4 * H, -4 * H, 8 * H, 4 * H);
   ctx.clip();
   // A broad, textured sheet of aerated water follows the middle jets. Only the outer wisps resolve as streaks.
-  const count = Math.round(13 + 10 * q);
+  const count = Math.round(2 + 14 * q), sheets = q > 0.55 ? 4 : 2;
   for (let i = 0; i < count; i++) {
     const angle = -Math.PI / 2 + r.range(-0.32, 0.37) * r.range(0.5, 1);
     const speed = r.range(0.59, 1.16) * v0, delay = r.range(0, 0.24);
@@ -52,8 +52,8 @@ export function splash(ctx, o, { p = 0.5, seed = 0, H = 70, dur = 1.8, S = 1 } =
     const vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
     const span = Math.min(time, (0.69 - 0.38 * smooth(0.53, 1.38, T)) * Math.sqrt(S));
     const a = density * smooth(0, 0.11, time) * (1 - smooth(dur * 0.46, dur, time)) * fade;
-    for (let j = 0; j < 4; j++) {
-      const along = (j + 0.39 + 0.21 * vn(i, j, seed)) / 4;
+    for (let j = 0; j < sheets; j++) {
+      const along = (j + 0.39 + 0.21 * vn(i, j, seed)) / sheets;
       const [x, y] = ballistic(vx, vy, time - span * (1 - along), 0.62, g);
       if (y >= 0) continue;
       const spread = (0.93 - 0.25 * along) * (1.1 - 0.29 * smooth(0.72, 1.5, time));
@@ -76,7 +76,7 @@ export function splash(ctx, o, { p = 0.5, seed = 0, H = 70, dur = 1.8, S = 1 } =
     ctx.restore();
   }
 
-  const drops = Math.round(51 * q);
+  const drops = Math.round(30 * q * q);
   for (let i = 0; i < drops; i++) {
     const speed = v0 * r.range(0.47, 1.35), angle = -Math.PI / 2 + r.range(-0.78, 0.82);
     const time = T - r.range(0, 0.19), length = r.range(0.03, 0.085), width = S * r.range(0.78, 2.15);
@@ -90,7 +90,8 @@ export function splash(ctx, o, { p = 0.5, seed = 0, H = 70, dur = 1.8, S = 1 } =
   }
 
   ctx.restore();
-  for (let i = -3; i <= 3; i++) {
+  const wide = q > 0.5 ? 3 : 1;
+  for (let i = -wide; i <= wide; i++) {
     const drift = T * (i + 0.5) * 7.5;
     const rad = S * (6 + 9 * T + 0.9 * Math.abs(i));
     ctx.save();

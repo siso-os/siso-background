@@ -9,7 +9,7 @@ const DENS = { plume: 0.96, grey: 0.82, white: 0.72 };
 export function plume(ctx, o, { H = 520, base = 18, spread = 1, n = 46, tone = 'black', dens = 0.95, fire = 1, wind = 0.5, period = P, seed = 0 } = {}) {
   const L = o.L, t = o.t || 0, r = rng(seed * 31 + 7);
   const tint = smokeTint(L, tone, o.lit || 1);
-  n = Math.max(6, Math.round(n * (0.34 + 0.66 * lod(o))));
+  n = Math.max(6, Math.round(n * 0.8 * lod(o, H)));
   const ps = [];
   for (let k = 0; k < n; k++) {
     const rk = r(), rs = r(), rx = r(), rph = r();
@@ -24,13 +24,12 @@ export function plume(ctx, o, { H = 520, base = 18, spread = 1, n = 46, tone = '
   }
   ps.sort((p, q) => q.a - p.a); // oldest (highest) first, so the dense foot sits in front
   const glowA = fire * (0.2 + 0.90 * L.night);
-  for (const p of ps) {
-    put(ctx, puffTinted(p.i, tint), p.x, p.y, p.rad, p.al);
-    if (glowA > 0.02 && p.a < 0.45) {
-      ctx.globalCompositeOperation = 'lighter';
-      put(ctx, puffGlow(p.i, 'under'), p.x, p.y, p.rad, p.al * glowA * Math.pow(1 - p.a / 0.45, 1.6) * 0.95);
-      ctx.globalCompositeOperation = 'source-over';
-    }
+  // the smoke, then the fire's light on its foot: two runs, each one texture and one blend (the GPU batches each)
+  for (const p of ps) put(ctx, puffTinted(p.i, tint), p.x, p.y, p.rad, p.al);
+  if (glowA > 0.02) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of ps) if (p.a < 0.45) put(ctx, puffGlow(p.i, 'under'), p.x, p.y, p.rad, p.al * glowA * Math.pow(1 - p.a / 0.45, 1.6) * 0.95);
+    ctx.globalCompositeOperation = 'source-over';
   }
   ctx.globalAlpha = 1;
 }

@@ -5,7 +5,7 @@ Every asset drawn in code and every image, with the file it lives in. Generated 
 See them live, playing, in `assets.html`; `assets.html#<id>` or `assets.html#<image path>` opens one. How an asset is
 made: `CONTRACT.md`.
 
-80 assets in code, 73 images.
+81 assets in code, 75 images.
 
 ## Sky and sea (`sky`)
 
@@ -58,6 +58,7 @@ The SISO tower, buildings, cranes, bridges, cars, people. Owner: city soul.
 | `city.bridge` | Suspension bridge | `src/assets/city/bridge.js` | idle | `refs/options/option-a-golden.webp` |
 | `city.car` | Car | `src/assets/city/car.js` | idle | `refs/options/option-a-golden.webp` |
 | `city.crane` | Tower crane | `src/assets/city/crane.js` | idle, build | `refs/options/option-a-golden.webp` |
+| `city.lion-ring` | SISO lion ring | `src/assets/city/lion-ring.js` | idle, flare | `refs/brand/siso-lion-ember.png` |
 | `city.neon-block` | Neon block | `src/assets/city/neon-block.js` | idle, construct (once, 6 s), collapse (once, 4 s), ruin | `refs/options/option-b-neon.webp` |
 | `city.office` | Office block | `src/assets/city/office.js` | idle, construct (once, 6 s), collapse (once, 4 s), ruin | `refs/options/option-a-golden.webp` |
 | `city.people` | Person | `src/assets/city/people.js` | idle, run, cheer | `refs/options/option-a-golden.webp` |
@@ -268,6 +269,13 @@ Kept as references and shown on the asset page; assets never load them. Prompts:
 | file | what it is | light | size |
 |---|---|---|---|
 | `refs/slice/vertical-slice.webp` | Sea to space. The climb from the sea to space in one tall painting: city, island, clouds, Earth, the moon and the palace. | day to space | 724x2172, 231 KB |
+
+### References: Brand (`refs/brand/`)
+
+| file | what it is | light | size |
+|---|---|---|---|
+| `refs/brand/siso-lion-ember.png` | Siso lion ember. Reference painting of the siso lion ember; assets are matched to it. |  | 1006x1024, 228 KB |
+| `refs/brand/siso-mark.png` | Siso mark. Reference painting of the siso mark; assets are matched to it. |  | 1024x1024, 548 KB |
 
 ## Where things live
 

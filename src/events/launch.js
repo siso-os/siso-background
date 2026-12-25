@@ -6,6 +6,10 @@
 // pad (tower, deck and the foot of the asset's own column) with the rocket's band cut out, and that band (the rocket and
 // its flame) moved along the path and turned as it pitches over. At the switch the two are the same picture. The long
 // plume is the event's own: puffs laid along the path, each aging from the moment the flame passed it.
+//
+// split (optional, s after t0; the story sets it): up among the enemy wing the rocket splits into its warheads (the
+// strike event draws them). From then the rocket is gone, its spent body tumbles away and fades, and the plume
+// stops growing.
 
 import { clamp, smooth, hr, flush, cityNear } from './_war.js';
 import { drawAsset } from '../assets/registry.js';
@@ -13,7 +17,7 @@ import { smokeTint, puffTinted, put } from '../assets/fx/_lib.js';
 
 const IGNITE = 12;               // s after t0: the pad has drifted in to about two thirds of the way across by then
 const LAUNCH = 14;               // the asset's launch (its p runs 0..1 over this)
-const S = 0.9;                   // the rocket's scale
+const S = 0.9;                   // the rocket's scale (the camera's ride up and the strike's split are timed to it)
 const RX = 6, BOT = -12;         // the rocket's centre line and tail in the asset frame
 const BAND = [RX - 18, -1080, 48, 1080 - 790];   // x, y, w, h (asset frame): the rocket and its flame at p = 1
 const VMAX = 300, J = 2.0;       // past the asset's 14 s the climb speeds up (jerk J) to VMAX world units/s
@@ -58,9 +62,10 @@ function track(ev, ul) {
 // Where the rocket is at t (its tail, in world units at the pad's depth), for a camera that follows it up.
 export function rocketAt(ev, t) {
   const ul = t - ev.t0 - IGNITE;
-  if (ul < 0) return { x: ev.x + RX * S, y: BOT * S, z: ev.z, rot: 0, gone: false };
+  const n = (1080 - 912) * S;      // tail to nose
+  if (ul < 0) return { x: ev.x + RX * S, y: BOT * S, z: ev.z, rot: 0, gone: false, nx: ev.x + RX * S, ny: BOT * S - n };
   const tr = track(ev, ul);
-  return { x: tr.tx, y: tr.ty, z: ev.z, rot: tr.rot, gone: tr.gone };
+  return { x: tr.tx, y: tr.ty, z: ev.z, rot: tr.rot, gone: tr.gone, nx: tr.tx + Math.sin(tr.rot) * n, ny: tr.ty - Math.cos(tr.rot) * n };
 }
 
 export default {
@@ -84,7 +89,9 @@ export default {
       return flush(out, lights, null);
     }
     const p = ul / LAUNCH, burn = smooth(0, 0.05, p);
-    const { h, xs, ys, k, tx, ty, rot, gone } = track(ev, ul);
+    const tr = track(ev, ul), { xs, ys, k, tx, ty, rot } = tr;
+    const ds = ev.split != null ? u - ev.split : -1, split = ds >= 0;
+    const gone = tr.gone || split, h = split ? Math.min(tr.h, climb(ev.split - IGNITE)) : tr.h;
 
     if (p < 1) out.push({ id: 'air.rocket-ship', x: ev.x, y: 0, z, s: S, state: 'launch', p, seed: ev.seed, kind: 'air' });
     else {
@@ -93,6 +100,15 @@ export default {
         id: 'air.rocket-ship', x: tx, y: ty, z: z + 0.0005, s: S, state: 'launch', p: 1, seed: ev.seed, kind: 'air', w: 80, h: 320, rot,
         fn(g, o) { g.translate(-RX, 900 - BOT); g.beginPath(); g.rect(...BAND); g.clip(); drawAsset(g, 'air.rocket-ship', o); },
       });
+      // the spent body after the split: the rocket without its flame, turning over and falling away as it fades
+      if (split && ds < 3.5) {
+        const S0 = track(ev, ev.split - IGNITE), side = Math.sin(S0.rot) >= 0 ? 1 : -1;
+        out.push({
+          id: 'air.rocket-ship', x: S0.tx + side * 30 * ds, y: S0.ty + 18 * ds * ds, z: z + 0.0005, s: S, state: 'launch', p: 1, seed: ev.seed, kind: 'air', w: 80, h: 200,
+          rot: S0.rot + side * 0.7 * ds, alpha: 1 - smooth(1, 3.5, ds),
+          fn(g, o) { g.translate(-RX, 900 - BOT); g.beginPath(); g.rect(BAND[0], BAND[1], BAND[2], 1080 - 912 + 4); g.clip(); drawAsset(g, 'air.rocket-ship', o); },
+        });
+      }
       // the pad: the same picture with that band cut out
       out.push({
         // its column thins with the long plume (the foot was laid over the asset's 14 s, so about 7 s in), or it would

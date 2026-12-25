@@ -5,7 +5,7 @@
 import { clamp, smooth, vn, n1, frac, ih, flame, bloom, smokeTint, puffTinted, puffGlow, put, heat, css, lod } from './_lib.js';
 
 export function flames(ctx, o, { W = 60, H0 = 50, hot = 1, wind = 0.2, smoke = 1, seed = 0, embers = 1 } = {}) {
-  const t = o.t || 0, L = o.L, q = lod(o), night = L.night;
+  const t = o.t || 0, L = o.L, q = lod(o, W * 2 + H0), night = L.night;
   const n = Math.max(3, Math.round((W / 9) * (0.6 + 0.4 * q)));
   const swell = 0.85 + 0.15 * vn(t * 1.3, 0.5, seed + 3);
   bloom(ctx, 0, -H0 * 0.3, (W * 0.8 + H0 * 1.2) * swell, [255, 116, 34], (0.1 + 0.5 * night) * hot);
@@ -13,7 +13,8 @@ export function flames(ctx, o, { W = 60, H0 = 50, hot = 1, wind = 0.2, smoke = 1
   if (smoke > 0) {
     // many small, faint puffs overlapping into one column (a few big ones read as a chain of cotton balls); each
     // is stretched sideways as it climbs and shears with the wind
-    const tint = smokeTint(L, 'black', o.lit || 1), m = Math.max(12, Math.round((W / 1.6) * (0.5 + 0.5 * q)));
+    const tint = smokeTint(L, 'black', o.lit || 1), m = Math.max(5, Math.round((W / 2.4) * q));
+    const glow = [];
     for (let j = 0; j < m; j++) {
       const a = frac(t / 3.2 + j / m + ih(j, 5, seed) * 0.08);
       const x0 = (ih(j, 8, seed) - 0.5) * W * 0.6;
@@ -23,10 +24,18 @@ export function flames(ctx, o, { W = 60, H0 = 50, hot = 1, wind = 0.2, smoke = 1
       const al = smooth(0, 0.095, a) * (1 - smooth(0.36, 1, a)) * 0.45 * smoke;
       ctx.save(); ctx.translate(x, y); ctx.rotate((ih(j, 2, seed) - 0.5) * 0.8); ctx.scale(1 + 0.3 * a, 1 - 0.1 * a);
       put(ctx, puffTinted(j + seed, tint), 0, 0, r, al);
-      ctx.globalCompositeOperation = 'lighter';
-      put(ctx, puffGlow(j + seed, 'under'), 0, 0, r, al * (0.3 + 0.7 * night) * (1 - a) * (1 - a) * hot);
+      ctx.restore();
+      const ga = al * (0.3 + 0.7 * night) * (1 - a) * (1 - a) * hot;
+      if (ga > 0.02) glow.push([j, x, y, r, a, ga]);
+    }
+    // the fire's light on the smoke's underside: its own run, one texture and one blend (the GPU batches it)
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [j, x, y, r, a, ga] of glow) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate((ih(j, 2, seed) - 0.5) * 0.8); ctx.scale(1 + 0.3 * a, 1 - 0.1 * a);
+      put(ctx, puffGlow(j + seed, 'under'), 0, 0, r, ga);
       ctx.restore();
     }
+    ctx.globalCompositeOperation = 'source-over';
   }
   const tongues = [];
   for (let k = 0; k < n; k++) {
@@ -55,7 +64,7 @@ export function flames(ctx, o, { W = 60, H0 = 50, hot = 1, wind = 0.2, smoke = 1
     flame(ctx, j + 1, x, y, s * 0.6, s, wind * 0.3, (1 - a) * 0.6 * smooth(0, 0.15, a) * add * (0.35 + 0.65 * night), 0.85 * hot);
   }
   if (embers > 0) {
-    const e = Math.round((W / 5) * q * embers);
+    const e = Math.round((W / 9) * q * embers);
     for (let j = 0; j < e; j++) {
       const a = frac(t * 0.45 + ih(j, 6, seed));
       const x = -W / 2 + W * ih(j, 7, seed) + wind * 50 * a + n1(t * 1.7 + j * 2.3, 11) * 10 * a;

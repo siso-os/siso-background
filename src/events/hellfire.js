@@ -14,7 +14,14 @@ const Y0 = -950;          // where they start: just above the top of the frame a
 const YF = -1700;         // the far sheet starts higher: at its depth the top of the frame is higher up
 const CARPET = [6, 12.5]; // when the first and last land (s after t0)
 
+const CS = 1.6;
+const VIS = 560;          // a kill is met no further than this from the middle of the frame (units at z 1; the frame's
+                          // half-width at the 1.25 zoom is 768)           // the quay guns' scale (1.2 hid them under the carpet)
+
 const target = (seed, xc) => cityNear(seed, xc, 760, 560);
+// where missile m is at f (0 to 1) of its flight, and when a kill is met
+const at = (m, f) => { const d = m.y - Y0; return [m.x - SLANT * d * (1 - f), Y0 + d * f, m.z]; };
+const tkOf = (m) => m.th - m.fl * (1 - m.f);
 
 export default {
   id: 'hellfire',
@@ -46,12 +53,22 @@ export default {
       if (roll < 0.5 && (b = near(x))) { z = b.z + 0.0015; y = -b.H * r.range(0.35, 0.9); x = b.x + r.range(-0.3, 0.3) * b.W; }
       else if (roll < 0.78) { z = r.range(0.935, 0.99); y = 0; }
       else { z = r.range(1.045, 1.1); y = 0; kind = 'sea'; }
-      if (i % 7 === 5 && kind !== 'full') kind = 'kill';
+      // one in five is met by a quay gun high in the sky, a third of the way down the frame or higher, where the guns
+      // are seen to aim up and take it
+      const was = kind;
+      if (i % 5 === 2 && kind !== 'full') kind = 'kill';
       const drop = y - Y0, fl = (drop * Math.hypot(1, SLANT)) / v;
-      const m = { i, th, fl, x, y, z, kind, seed: r.int(0, 3), f: r.range(0.55, 0.75) };
+      const m = { i, th, fl, x, y, z, kind, was, seed: r.int(0, 3), f: clamp((-r.range(380, 600) - Y0) / drop, 0.25, 0.8) };
+      if (kind === 'kill') {
+        // and where the camera sees it: the kill point is up the slant from the impact, so a high kill over the near end
+        // of the city is off the side of the frame; it is met further down (or not at all)
+        const xmin = autoX(t0 + th - fl * 0.4) - VIS / z;
+        m.f = Math.max(m.f, 1 - (x - xmin) / (SLANT * drop));
+        if (m.f > 0.8) { m.kind = was; m.f = 0.8; }
+      }
       // a building hit by a blast or a fireball comes down (once)
       if (b && (kind === 'full' || kind === 'ball') && !fallen.has(b) && r() < 0.7) { fallen.add(b); m.b = b; m.fall = true; }
-      else if (b && kind !== 'kill') m.b = b;
+      else if (b) m.b = b;
       ms.push(m);
     }
     // which fires get a plume and which ruins a crane, fixed here so they never move from one block to another
@@ -65,8 +82,16 @@ export default {
       const c = (i + r()) / FAR;
       far.push({ th: lerp(CARPET[0] - 1, CARPET[1] + 1.5, dir > 0 ? c : 1 - c) + r.range(-0.8, 0.8), x: lerp(A - 900, B + 500, r()), z: r.range(0.5, 0.82), s: r.range(0.8, 1.2) });
     }
-    const qz = 1.036;
-    return { A, B, dir, ms, far, ciws: [A + 140, (A + B) / 2 + 80].map((x) => ({ x, y: -3, z: qz })), wind: r.range(0.4, 0.9) };
+    // the quay guns, and which gun takes which kill: the nearest one free for the 0.7 s burst before it. A kill no gun
+    // is free for gets through and lands as it would have.
+    const qz = 1.036, ciws = [A + 140, (A + B) / 2 + 60, B - 120].map((x) => ({ x, y: -3, z: qz })), free = ciws.map(() => -1e9);
+    for (const m of ms.filter((m) => m.kind === 'kill').sort((p, q) => tkOf(p) - tkOf(q))) {
+      const tk = tkOf(m), qx = at(m, m.f)[0];
+      const k = ciws.map((_, k) => k).sort((a, b) => Math.abs(ciws[a].x - qx) - Math.abs(ciws[b].x - qx)).find((k) => free[k] <= tk - 0.75);
+      if (k === undefined) { m.kind = m.was; continue; }
+      m.gun = k; free[k] = tk + 0.25;
+    }
+    return { A, B, dir, ms, far, ciws, wind: r.range(0.4, 0.9) };
   },
   marks(ev) {
     return ev.ms.filter((m) => m.fall).map((m) => ({ x0: m.b.x - 2, x1: m.b.x + 2, z0: m.b.z - 0.002, z1: m.b.z + 0.002, at: ev.t0 + m.th + 0.3, fall: 3.2, ruin: (ev.ruin ?? 30) + (m.i % 4) * 3, build: 14 }));
@@ -74,7 +99,7 @@ export default {
   items(ev, t, L, view) {
     const u = t - ev.t0, out = [], lights = [], flashes = [];
     let sky = 0;
-    const line = (m) => (f) => { const d = m.y - Y0; return [m.x - SLANT * d * (1 - f), Y0 + d * f, m.z]; };
+    const line = (m) => (f) => at(m, f);
     // the near sheet
     for (const m of ev.ms) {
       const t1 = m.th, tl = t1 - m.fl, end = m.kind === 'kill' ? tl + m.fl * m.f : t1;
@@ -85,10 +110,10 @@ export default {
       const th = m.th, du = u - th;
       // a kill bursts where the missile was met, before it would have landed
       if (m.kind === 'kill') {
-        const tk = m.th - m.fl * (1 - m.f), dk = u - tk;
+        const tk = tkOf(m), dk = u - tk;
         if (dk >= 0 && dk < 2.8) {
-          const q = line(m)(m.f);
-          out.push({ id: 'fx.intercept', x: q[0], y: q[1] + 170 * 0.4, z: q[2] + 0.002, s: 0.4, state: 'pop', p: dk / 2.8, seed: m.seed, kind: 'fx' });
+          const q = at(m, m.f);
+          out.push({ id: 'fx.intercept', x: q[0], y: q[1] + 170 * 0.5, z: q[2] + 0.002, s: 0.5, state: 'pop', p: dk / 2.8, seed: m.seed, kind: 'fx' });
           lights.push({ x: q[0], y: q[1], z: q[2], r: 140, c: [255, 170, 90], a: 0.8 * Math.exp(-dk * 3), water: false });
         }
         continue;
@@ -133,24 +158,29 @@ export default {
     // the quay guns, firing into the sheet while it falls
     const up = smooth(1.5, 3.5, u) * (1 - smooth(ev.dur - 3, ev.dur, u));
     ev.ciws.forEach((c, k) => {
-      const firing = u > CARPET[0] - 3 && u < CARPET[1] + 1;
-      let aim = 0.9, flip = true;
-      if (firing && view) {
-        // bursts of 0.6 s, each at one missile picked at the burst's start from those still flying through it
+      const firing = u > CARPET[0] - 3 && u < CARPET[1] + 1.5;
+      let aim = 1.0, flip = true;
+      const gx = c.x, gy = c.y - 11.7 * CS;
+      // a stream from the muzzle to q, its head at g and its tail at a (fractions of the way)
+      const stream = (q, g, a) => {
+        const [qx, qy] = toDepth(view, q[0], q[1], q[2], c.z);
+        flip = qx < gx; aim = clamp(Math.atan2(gy - qy, Math.abs(qx - gx)), 0.5, 1.45);
+        if (g - a > 0.01) out.push({ id: 'fx.tracer', x: gx, y: gy, z: c.z + 0.001, s: 1, state: 'siso', seed: k, kind: 'fx', extra: { points: [[(qx - gx) * a, (qy - gy) * a], [(qx - gx) * g, (qy - gy) * g]] } });
+        lights.push({ x: gx, y: gy, z: c.z, r: 60 * CS, c: [170, 200, 255], a: 0.5 });
+      };
+      // its own kill: the stream walks up onto that missile over 0.75 s and holds on it until it bursts
+      const mine = firing && view ? ev.ms.find((m) => m.kind === 'kill' && m.gun === k && u >= tkOf(m) - 0.75 && u < tkOf(m) + 0.25) : null;
+      if (mine) {
+        const tk = tkOf(mine), f = clamp((Math.min(u, tk) - (mine.th - mine.fl)) / mine.fl);
+        stream(at(mine, f), clamp((u - tk + 0.75) / 0.55), clamp((u - tk) / 0.25));
+      } else if (firing && view) {
+        // between its kills, bursts of 0.6 s, each at one missile picked at the burst's start from those still flying
         const wi = Math.floor(u / 0.6), ws = wi * 0.6;
-        const live = ev.ms.filter((m) => { const e = m.kind === 'kill' ? m.th - m.fl * (1 - m.f) : m.th; return ws >= m.th - m.fl + 1 && ws + 0.6 < e - 0.6; });
+        const live = ev.ms.filter((m) => { const e = m.kind === 'kill' ? tkOf(m) : m.th; return ws >= m.th - m.fl + 1 && ws + 0.6 < e - 0.6; });
         const m = live.length ? live[(wi + k * 3) % live.length] : null;
-        if (m) {
-          const d = m.y - Y0, f = clamp((u - (m.th - m.fl)) / m.fl), q = [m.x - SLANT * d * (1 - f), Y0 + d * f, m.z];
-          const [qx, qy] = toDepth(view, q[0], q[1], q[2], c.z), gy = c.y - 14;
-          flip = qx < c.x; aim = clamp(Math.atan2(gy - qy, Math.abs(qx - c.x)), 0.2, 1.4);
-          // a 0.25 s burst: its head reaches the missile, its tail leaves the muzzle, both gone before the next burst
-          const g = clamp((u - ws) / 0.35), a = clamp((u - ws - 0.25) / 0.35);
-          if (g - a > 0.01) out.push({ id: 'fx.tracer', x: c.x, y: gy, z: c.z + 0.001, s: 1, state: 'siso', seed: k, kind: 'fx', extra: { points: [[(qx - c.x) * a, (qy - gy) * a], [(qx - c.x) * g, (qy - gy) * g]] } });
-          lights.push({ x: c.x, y: gy, z: c.z, r: 60, c: [170, 200, 255], a: 0.5 });
-        }
+        if (m) stream(at(m, clamp((u - (m.th - m.fl)) / m.fl)), clamp((u - ws) / 0.35), clamp((u - ws - 0.25) / 0.35));
       }
-      const it = rising({ id: 'defence.ciws', x: c.x, y: c.y, z: c.z, s: 1.2, state: firing ? 'fire' : 'idle', flip, seed: k, kind: 'defence', extra: { aim } }, up);
+      const it = rising({ id: 'defence.ciws', x: c.x, y: c.y, z: c.z, s: CS, state: firing && (mine || view) ? 'fire' : 'idle', flip, seed: k, kind: 'defence', extra: { aim } }, up);
       if (it) out.push(it);
     });
     // the far sheet: streaks into the haze, tiny flashes where they land on the far shore

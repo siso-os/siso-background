@@ -1357,6 +1357,42 @@
       "prompt": "Edit this tall 1:3 sea-to-space SISO Background reference at maximum native resolution. Preserve the photographic style, sea and small coastal city at bottom, floating blue-thruster SISO island, clouds, continuous altitude transition, curved Earth with thin blue limb, black star field, Moon city, and white-and-gold palace being attacked by small ships. Correct only the UPPER THIRD composition: shrink the Moon with its small glowing lunar surface city so its complete circular disc fits at x=7%-40%, y=5%-23%; shrink the white-and-gold orbital palace with rings and spires so the WHOLE palace fits at x=47%-94%, y=3%-24%, with clear black space around every tip and ring edge. Nothing touches or crosses image edges. Retain several tiny attacking ships with fine tracer fire and localized palace impacts. Buildings on the Moon must visibly sit on the cratered Moon surface. Refine the SISO shield at lower altitude into a faint full dome sheltering the tower too, with the tiny word \"SISO\" on its crown. No other text. Keep all textures hyper-real, real metal, ceramic, clouds, waves and lunar rock. No game art or plastic. No panels or diagram labels.",
       "promptFrom": "refs/manifest.json",
       "license": null
+    },
+    {
+      "path": "refs/brand/siso-lion-ember.png",
+      "group": "refs",
+      "sub": "brand",
+      "subTitle": "Brand",
+      "kind": "element",
+      "fit": "contain",
+      "title": "Siso lion ember",
+      "light": null,
+      "place": null,
+      "what": "Reference painting of the siso lion ember; assets are matched to it.",
+      "w": 1006,
+      "h": 1024,
+      "bytes": 228224,
+      "prompt": null,
+      "promptFrom": null,
+      "license": null
+    },
+    {
+      "path": "refs/brand/siso-mark.png",
+      "group": "refs",
+      "sub": "brand",
+      "subTitle": "Brand",
+      "kind": "element",
+      "fit": "contain",
+      "title": "Siso mark",
+      "light": null,
+      "place": null,
+      "what": "Reference painting of the siso mark; assets are matched to it.",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 547790,
+      "prompt": null,
+      "promptFrom": null,
+      "license": null
     }
   ]
 }

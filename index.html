@@ -79,7 +79,7 @@
 <script>
   // On the site the breakdown is the root and this page is /scene; in the repo it is breakdown.html beside this one.
   if (!/(^|\/)(index\.html)?$/.test(location.pathname)) document.getElementById('assets').href = './';
-  if (/[?&](freeze|selftest)=1/.test(location.search)) document.getElementById('assets').hidden = true;
+  if (/[?&](freeze|selftest|embed)=1/.test(location.search)) document.getElementById('assets').hidden = true;
 </script>
 <pre id="selftest"></pre>
 <script type="module" src="src/main.js"></script>

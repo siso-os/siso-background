@@ -94,7 +94,10 @@ export class StoryDirector {
     const t0 = e.at + k * this.loop;
     const autoX = (t) => this.autoX(t);
     const x0 = e.x ?? autoX(t0);
-    const at = { t0, x0, place: placeAt(this.seed, chunkOf(x0)), slot: i, seed: this.seed, autoX, opts: e.opts || null, story: true };
+    // event(id): the last story event of that id before this one in the same loop, planned (the strike takes its
+    // warheads from the launch's rocket)
+    const event = (id) => { for (let j = i - 1; j >= 0; j--) if (this.S.EVENTS[j].id === id) return this.ev(j, k); return null; };
+    const at = { t0, x0, place: placeAt(this.seed, chunkOf(x0)), slot: i, seed: this.seed, autoX, event, opts: e.opts || null, story: true };
     let ev = null;
     try {
       const params = m.plan(rng(hash(this.seed, m.id, 'story', i)), at);

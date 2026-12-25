@@ -1,4 +1,4 @@
-// The story: one loop of the scene that tells the owner's storyline, in his order (20 Nov 2026):
+// The story: one loop of the scene that tells this storyline, in this order:
 //
 //   "you're scrolling across to see the whole cities and then you go to the end chill for a bit got a nice city tower
 //   whatever then an attack then a rebuild maybe and then like a hellfire missile swarm on the cities and then like
@@ -44,11 +44,13 @@ export const EVENTS = [
   { id: 'patrol', at: 31 },
   { id: 'raid', at: 50, set: { ruin: 10 } },
   { id: 'hellfire', at: 98, set: { ruin: 16 } },
-  { id: 'launch', at: 126, opts: { x: 1330 } },
-  { id: 'strike', at: 178 },
+  // the rocket splits into its warheads at 176.6, up among the enemy wing;
+  // the strike takes them from there
+  { id: 'launch', at: 126, opts: { x: 1330 }, set: { split: 50.6 } },
+  { id: 'strike', at: 176 },
   { id: 'barrage', at: 203, x: 1500, set: { span: 17 } },
   { id: 'island-fall', at: 215, opts: { island: 2520, lean: -1, push: 3.6 }, set: { ruin: 18, span: 62 } },
-  { id: 'flyby', at: 268, set: { enemy: false, dir: -1, start: 3300, v: 220 } },   // in from the right, along with the camera
+  { id: 'flyby', at: 268, set: { enemy: false, hunt: true, dir: -1, start: 3300, v: 220, meet: 7.5 } },   // in from the right, along with the camera, and shoots down a line of drones
   { id: 'barrage', at: 300, x: 1500, set: { span: 30 } },
 ];
 

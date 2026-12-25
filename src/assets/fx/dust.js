@@ -4,10 +4,10 @@
 import { rng, clamp, smooth, frac, TAU, smokeTint, puffTinted, put, lod } from './_lib.js';
 
 export function billow(ctx, o, { p = 0.5, seed = 0, W = 160 } = {}) {
-  const T = p * 6, L = o.L, r = rng(seed * 71 + 3), q = lod(o);
+  const T = p * 6, L = o.L, r = rng(seed * 71 + 3), q = lod(o, W * 1.6);
   const tint = smokeTint(L, 'dust', o.lit || 1);
   // many part-transparent puffs, never few: at a small scale a handful of opaque ones reads as cotton balls
-  const n = Math.round(26 + 22 * q), ps = [];
+  const n = Math.round(10 + 22 * q), ps = [];
   for (let k = 0; k < n; k++) {
     const x0 = (r() - 0.5) * W, birth = r() * 1.4, rs = 0.45 + r() * 0.75, sh = Math.floor(r() * 6), up = r();
     const out = (x0 / (W / 2)) * (46 + 96 * r());
@@ -29,9 +29,9 @@ export function billow(ctx, o, { p = 0.5, seed = 0, W = 160 } = {}) {
 }
 
 export function hang(ctx, o, { seed = 0, W = 160 } = {}) {
-  const t = o.t || 0, L = o.L, r = rng(seed * 71 + 5), q = lod(o), P = 14;
+  const t = o.t || 0, L = o.L, r = rng(seed * 71 + 5), q = lod(o, W * 1.6), P = 14;
   const tint = smokeTint(L, 'dust', o.lit || 1);
-  const n = Math.round(18 + 16 * q), ps = [];
+  const n = Math.round(8 + 16 * q), ps = [];
   for (let k = 0; k < n; k++) {
     const a = frac(t / P + k / n), x0 = (r() - 0.5) * W, rs = 0.7 + r() * 0.6, sh = Math.floor(r() * 6);
     const rad = rs * (30 + 30 * a);

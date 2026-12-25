@@ -8,19 +8,20 @@
   :root { color-scheme: dark; --ink: #f2f2ef; --soft: #a3a39d; --faint: #6c6c67; --line: #1d1d1b; --hi: #ffb347; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: #000; color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  a { color: inherit; }
+  a { color: inherit; } h1 a { text-decoration: none; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; border-radius: 6px; }
   header { padding: 40px 24px 8px; max-width: 1600px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
   h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
+  .name { display: flex; align-items: center; gap: 4px; }
   header p { margin: 6px 0 0; color: var(--soft); }
   .live { display: inline-flex; gap: 8px; align-items: center; padding: 9px 14px; border: 1px solid #333; border-radius: 999px; text-decoration: none; }
   .live:hover { border-color: #666; }
-  nav { position: sticky; top: 0; z-index: 5; background: rgba(0,0,0,.88); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-  nav .in { max-width: 1600px; margin: 0 auto; padding: 10px 24px; display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-  nav a { white-space: nowrap; padding: 6px 11px; border-radius: 999px; color: var(--soft); text-decoration: none; }
-  nav a:hover { color: var(--ink); background: #141413; }
-  nav a span { color: var(--faint); margin-left: 4px; }
+  body > nav { position: sticky; top: 0; z-index: 5; background: rgba(0,0,0,.88); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  body > nav .in { max-width: 1600px; margin: 0 auto; padding: 10px 24px; display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  body > nav a { white-space: nowrap; padding: 6px 11px; border-radius: 999px; color: var(--soft); text-decoration: none; }
+  body > nav a:hover { color: var(--ink); background: #141413; }
+  body > nav a span { color: var(--faint); margin-left: 4px; }
   .seg { margin-left: auto; display: inline-flex; border: 1px solid #2a2a28; border-radius: 999px; padding: 2px; flex: none; }
   .seg button { padding: 5px 12px; border-radius: 999px; color: var(--soft); }
   .seg button[aria-pressed="true"] { background: #242422; color: var(--ink); }
@@ -64,7 +65,7 @@
   .play { padding: 8px 14px; border-radius: 999px; background: var(--ink); color: #000; font-weight: 500; }
   .play[aria-pressed="true"] { background: var(--hi); }
   @media (max-width: 700px) {
-    header { padding-top: 24px; } main, header, nav .in { padding-left: 16px; padding-right: 16px; }
+    header { padding-top: 24px; } main, header, body > nav .in { padding-left: 16px; padding-right: 16px; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .stage img, .stage canvas { left: 8px; right: 8px; width: calc(100% - 16px); } .stage .nav { display: none; }
     .info { grid-template-columns: 1fr; } .ctl { justify-content: start; }
@@ -75,7 +76,7 @@
 <body>
 <header>
   <div>
-    <h1>SISO Background</h1>
+    <div class="name"><h1><a href="./">SISO Background</a></h1><labs-menu></labs-menu></div>
     <p id="sub">Everything we've built, one piece at a time.</p>
   </div>
   <a class="live" href="index.html" id="scene-link">Watch the live scene &rarr;</a>
@@ -113,14 +114,21 @@
 
 <script type="module">
 const $ = (id) => document.getElementById(id);
-// In the repo this page is breakdown.html beside the scene's index.html; on the site it is the root and the scene is scene.html.
+// In the repo this page is breakdown.html beside the scene's index.html; on the site it is pieces.html and the scene is scene.html.
 $('scene-link').href = /breakdown(\.html)?$/.test(location.pathname) ? 'index.html' : 'scene.html';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let data, items = [], hour = 'day', cur = -1, state = null, live = null;
 try { hour = localStorage.getItem('bd-hour') || 'day'; } catch {}
 
-try { data = await (await fetch('stills/index.json')).json(); }
-catch { $('main').innerHTML = '<p class="note">No stills yet. Run <code>node tools/stills.mjs</code>, then reload.</p>'; throw new Error('no stills'); }
+try {
+  const list = await fetch('stills/index.json');
+  if (!list.ok) throw new Error(`stills/index.json answered ${list.status}`);
+  data = await list.json();
+} catch (cause) {
+  $('main').innerHTML = '<p class="note" role="alert">The pictures did not load. <button type="button" id="again"><u>Try again</u></button></p>';
+  $('again').onclick = () => location.reload();
+  throw new Error('no stills: in a fresh checkout, run node tools/stills.mjs', { cause });
+}
 
 // Every viewable thing in one list, so the viewer can flip through all of it in page order.
 for (const f of data.families) {
@@ -257,5 +265,7 @@ if (location.hash.length > 1) {
   if (i >= 0) open(i);
 }
 </script>
+<labs-footer></labs-footer>
+<script defer src="https://agents.sisolabs.space/frame/labs.js"></script>
 </body>
 </html>

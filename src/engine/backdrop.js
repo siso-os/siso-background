@@ -167,7 +167,7 @@ vec3 stars(vec2 q) {
   // a faint milky way across the sky
   vec2 mw = s / uRes.y;
   float band = exp(-pow((mw.y - 0.35 + 0.42 * (mw.x - 0.5)) / 0.16, 2.0));
-  float dust = fbm(mw * 7.0 + 11.0, 4096.0, 5);
+  float dust = band > 0.02 ? fbm(mw * 7.0 + 11.0, 4096.0, 5) : 0.0;
   vec3 milky = vec3(0.55, 0.58, 0.72) * band * smoothstep(0.4, 0.8, dust) * 0.12;
   return tint * a + milky;
 }
@@ -292,21 +292,13 @@ vec3 seaAt(vec2 q, float hy, out float glint) {
   float sd = max(dot(R, S), 0.0);
   float sunUp = uSun.w * step(0.0, uSun.z + 0.02);
   glint = pow(sd, shin) * min(shin / 700.0, 2.5) * sunUp;
-  // glitter: facets smaller than a pixel still flash the light. Each 3x1 px cell gets a random facet tilt as large as
-  // the waves the pixel lost, drawn again five times a second (hashed from the cell and the time step, so a given t
-  // always gives the same frame); the few that line up with the sun sparkle, so they fall inside the glitter path.
-  vec2 cid = floor(vec2(q.x / (3.0 * uPx), q.y / uPx)) + floor(uT * 5.0) * vec2(17.0, 31.0);
-  vec2 jit = vec2(hash12(cid), hash12(cid + 7.7)) - 0.5;
-  float sig = sqrt(lost) * 3.5 + 0.03;
-  vec3 Rm = reflect(I, normalize(vec3(-sl.x - jit.x * sig, 1.0, -sl.y - jit.y * sig)));
-  Rm.y = abs(Rm.y) + 0.002;
-  float spark = pow(max(dot(Rm, S), 0.0), 2500.0);
-  // (the sparkles are pixel-sized facets: from high up they would be whole bays, so they go as the Earth comes in)
-  glint += (pow(sd, 90.0) * 0.16 + spark * 2.5 * (1.0 - smoothstep(0.2, 0.5, uAlt))) * sunUp * (1.0 - 0.6 * uOver);
+  // the wider sheen around the path. (There used to be per-pixel "glitter" here: 3x1 px cells that re-rolled a facet
+  // five times a second. At 2x density they read as flickering squares on the water, so the path is smooth now.)
+  glint += pow(sd, 90.0) * 0.2 * sunUp * (1.0 - 0.6 * uOver);
   col += sunCol() * glint * 2.4;
   vec3 M = normalize(vec3((uMoon.x - uRes.x * 0.5) / Fp, (hy - uMoon.y) / Fp, 1.0));
   float md = max(dot(R, M), 0.0);
-  float mg = pow(md, shin * 0.8) * min(shin / 900.0, 2.5) + pow(md, 120.0) * 0.1 + pow(max(dot(Rm, M), 0.0), 2500.0) * 0.7;
+  float mg = pow(md, shin * 0.8) * min(shin / 900.0, 2.5) + pow(md, 120.0) * 0.12;
   col += vec3(0.7, 0.78, 0.95) * mg * uMoon.w * 0.9;
   // nearer water is darker; the far water melts into the haze line
   float near = smoothstep(0.0, uRes.y - uA, d);
@@ -347,6 +339,37 @@ vec3 earthAt(vec2 q, float hy) {
   return col;
 }
 
+// The three cloud decks, far to near (cirrus, altocumulus, low cumulus), as one premultiplied layer over the sky.
+// They were most of the shader's cost (5.6 of 7.7 ms a frame on the M1 at 2e6 px) and they are soft, so they
+// render in their own pass at CLOUD_RES of the backdrop's size and the main pass samples them back smoothly.
+vec4 cloudsAt(vec2 q) {
+  float cloudFade = 1.0 - smoothstep(0.45, 0.85, uAlt);
+  if (cloudFade <= 0.0) return vec4(0.0);
+  float hy = horizonY(q.x);
+  float space = smoothstep(0.35, 0.95, uAlt);
+  vec3 skyHere = mix(uHor, uHaze, 0.5);
+  vec4 c0 = cloudDeck(q, hy, -5200.0, 2600.0, uCloudOff.x, uCover.x, 2, 0.5, skyHere);
+  // high up, the cirrus still overhead thins out: drawn full against the dark sky it followed the limb in hard rings
+  float a = c0.a * cloudFade * (q.y < hy ? (1.0 - space) * (1.0 - space) : 1.0);
+  vec4 acc = vec4(c0.rgb * a, a);
+  vec4 c1 = cloudDeck(q, hy, -2600.0, 1100.0, uCloudOff.y, uCover.y, 1, 0.8, skyHere);
+  a = c1.a * cloudFade;
+  acc = vec4(acc.rgb * (1.0 - a) + c1.rgb * a, 1.0 - (1.0 - acc.a) * (1.0 - a));
+  vec4 c2 = cloudDeck(q, hy, -900.0, 700.0, uCloudOff.z, uCover.z, 0, 1.4, skyHere);
+  a = c2.a * cloudFade;
+  return vec4(acc.rgb * (1.0 - a) + c2.rgb * a, 1.0 - (1.0 - acc.a) * (1.0 - a));
+}
+
+#ifdef CLOUD_PASS
+uniform vec2 uCS;       // backdrop px per cloud-pass px
+void main() {
+  vec2 f = gl_FragCoord.xy * uCS;
+  vec4 c = cloudsAt(vec2(f.x, uRes.y - f.y));
+  // stored at half so lit edges brighter than 1 survive an 8-bit target, dithered so soft gradients never band
+  outColor = vec4(max(c.rgb * 0.5 + (hash12(f) - 0.5) / 255.0 * step(0.002, c.a), 0.0), c.a);
+}
+#else
+uniform sampler2D uClouds;
 void main() {
   vec2 q = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   float hy = horizonY(q.x);
@@ -356,7 +379,7 @@ void main() {
   if (q.y < hy) {
     col = skyAt(q, hy, true);
     float lum = dot(col, vec3(0.3, 0.55, 0.15));
-    col += stars(q) * uStars * (1.0 - smoothstep(0.08, 0.45, lum));
+    if (uStars > 0.001) col += stars(q) * uStars * (1.0 - smoothstep(0.08, 0.45, lum));
     // the atmosphere's thin blue rim over the limb, seen from high up
     float above = (hy - q.y) / uRes.y;
     col += vec3(0.28, 0.52, 1.0) * (exp(-above / 0.006) * 0.9 + exp(-above / 0.04) * 0.25) * space * (0.35 + 0.65 * (1.0 - uNight * 0.7));
@@ -364,16 +387,9 @@ void main() {
     vec3 sea = seaAt(q, hy, glint);
     col = space > 0.0 ? mix(sea, earthAt(q, hy), space) : sea;
   }
-  // three cloud decks, far to near: cirrus, altocumulus, low cumulus
-  vec3 skyHere = mix(uHor, uHaze, 0.5);
-  float cloudFade = 1.0 - smoothstep(0.45, 0.85, uAlt);
-  vec4 c0 = cloudDeck(q, hy, -5200.0, 2600.0, uCloudOff.x, uCover.x, 2, 0.5, skyHere);
-  // high up, the cirrus still overhead thins out: drawn full against the dark sky it followed the limb in hard rings
-  col = mix(col, c0.rgb, c0.a * cloudFade * (q.y < hy ? (1.0 - space) * (1.0 - space) : 1.0));
-  vec4 c1 = cloudDeck(q, hy, -2600.0, 1100.0, uCloudOff.y, uCover.y, 1, 0.8, skyHere);
-  col = mix(col, c1.rgb, c1.a * cloudFade);
-  vec4 c2 = cloudDeck(q, hy, -900.0, 700.0, uCloudOff.z, uCover.z, 0, 1.4, skyHere);
-  col = mix(col, c2.rgb, c2.a * cloudFade);
+  // the cloud decks, from their own pass
+  vec4 cl = texture(uClouds, gl_FragCoord.xy / uRes);
+  col = col * (1.0 - cl.a) + cl.rgb * 2.0;
   // a little of the sun's glare over everything
   vec2 ds = (q - uSun.xy) / uRes.y;
   col += sunCol() * exp(-length(ds) * 16.0) * 0.18 * uSun.w;
@@ -382,10 +398,15 @@ void main() {
   col = min(col, vec3(0.72)) + 0.28 * (1.0 - exp(-over / 0.28));
   col += (hash12(q) + hash12(q + 17.31) - 1.0) / 255.0;
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-}`;
+}
+#endif
+`;
 
 const NAMES = ['uRes', 'uK', 'uA', 'uAlt', 'uCamY', 'uT', 'uTL', 'uTop', 'uHor', 'uHaze', 'uKey', 'uAmb', 'uKeyAmt',
-  'uNight', 'uStars', 'uGolden', 'uNeon', 'uOver', 'uSun', 'uMoon', 'uCloudOff', 'uCover', 'uSeaX', 'uEarthX', 'uStarOff', 'uPx'];
+  'uNight', 'uStars', 'uGolden', 'uNeon', 'uOver', 'uSun', 'uMoon', 'uCloudOff', 'uCover', 'uSeaX', 'uEarthX', 'uStarOff', 'uPx',
+  'uCS', 'uClouds'];
+// The cloud pass's size against the backdrop's, per side (0.6: about a third of the pixels).
+const CLOUD_RES = 0.6;
 
 const wrap = (v, p) => ((v % p) + p) % p;
 const c255 = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
@@ -413,12 +434,20 @@ export class Backdrop {
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(s));
       return s;
     };
-    const p = gl.createProgram();
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
-    gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
-    this.prog = p;
-    this.u = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(p, n)]));
+    const program = (fs) => {
+      const p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
+      return { p, u: Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(p, n)])) };
+    };
+    this.main = program(FS);
+    this.clouds = program(FS.replace('#version 300 es\n', '#version 300 es\n#define CLOUD_PASS\n'));
+    // the clouds' target: half floats where the GPU can draw into them, else 8 bits (the pass stores colour at half)
+    this.half = !!gl.getExtension('EXT_color_buffer_float');
+    this.ctex = gl.createTexture();
+    this.fbo = gl.createFramebuffer();
+    this.cw = this.ch = 0;
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -428,11 +457,51 @@ export class Backdrop {
 
   // s: { W, H (backdrop px), k (px per unit), A (horizon px), camX, camY, t, L, px (backdrop px per css px), seed }
   render(s) {
-    const { gl, u } = this;
-    const { W, H, L } = s;
+    const { gl } = this;
+    const { W, H } = s;
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
+    const cw = Math.max(1, Math.round(W * CLOUD_RES)), ch = Math.max(1, Math.round(H * CLOUD_RES));
+    if (cw !== this.cw || ch !== this.ch) this.cloudTarget(cw, ch);
+    gl.bindVertexArray(this.vao);
+    // the cloud decks into their own small target, then everything else, sampling them back
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(this.clouds.p);
+    this.uniforms(this.clouds.u, s);
+    gl.uniform2f(this.clouds.u.uCS, W / cw, H / ch);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
-    gl.useProgram(this.prog);
+    gl.useProgram(this.main.p);
+    this.uniforms(this.main.u, s);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.ctex);
+    gl.uniform1i(this.main.u.uClouds, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  cloudTarget(cw, ch) {
+    const { gl } = this;
+    this.cw = cw; this.ch = ch;
+    gl.bindTexture(gl.TEXTURE_2D, this.ctex);
+    for (const half of this.half ? [true, false] : [false]) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, half ? gl.RGBA16F : gl.RGBA8, cw, ch, 0, gl.RGBA, half ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.ctex, 0);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (ok) break;
+      this.half = false;
+    }
+  }
+
+  uniforms(u, s) {
+    const { gl } = this;
+    const { W, H, L } = s;
     const alt = s.alt ?? altitudeOf(s.camY);
     gl.uniform2f(u.uRes, W, H);
     gl.uniform1f(u.uK, s.k);
@@ -470,8 +539,6 @@ export class Backdrop {
     gl.uniform1f(u.uEarthX, wrap(s.camX * 0.00004, 4096));
     gl.uniform2f(u.uStarOff, wrap(s.camX * 0.012 * s.k, 7 * 23 * 64 * (s.px || 1)), -s.camY * 0.004 * s.k);
     gl.uniform1f(u.uPx, s.px || 1);
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

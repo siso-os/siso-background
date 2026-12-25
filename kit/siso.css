@@ -571,7 +571,7 @@ dialog.k-drawer::backdrop { background: rgb(0 0 0 / 0.5); backdrop-filter: blur(
   .k-row > .k-hide-phone { display: none; }
   .k-glance { display: flex; flex-wrap: wrap; gap: 6px; }
   .k-stat { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 12px; }
-  .k-stat b { font-size: var(--t-l); white-space: nowrap; }   /* a value like "1 Dec" stays on one line; the span beside it wraps */
+  .k-stat b { font-size: var(--t-l); white-space: nowrap; }   /* a short date stays on one line; the span beside it wraps */
   .k-stat[data-zero] b { color: var(--muted); }   /* 20 px is not large text, and --faint is for large text only */
   .k-row-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .k-input { font-size: 16px; }
@@ -639,8 +639,8 @@ blockquote.k-said footer { margin-top: 8px; color: var(--muted); font: 500 var(-
 }
 
 /* ---------- 11. Fit: an item that is one screen on a laptop, and its player ----------
-   patterns/item-media.html. The owner, 14 Nov 2026: "a bit more like an app for each video where you can see the whole
-   transcript you can see the analysis see what we've extracted". From 1024px, .k-app[data-fit] holds the page to the
+   patterns/item-media.html. Each video reads like an app of its own, with its whole transcript, its analysis and
+   what was taken from it in view together. From 1024px, .k-app[data-fit] holds the page to the
    window: the side stays put and each view scrolls inside itself. From 1700px a view marked data-wide (the transcript)
    gets its own column. Below 1024px it is an ordinary page: the picture, the tabs, then the side's foot.
    .k-item-body[data-fit] > .k-side (picture, title, bar), .k-item-main (tabs, views), .k-side-foot (chart, pager). */

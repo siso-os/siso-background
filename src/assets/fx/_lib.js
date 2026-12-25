@@ -119,11 +119,28 @@ export function smokeTint(L, tone = 'black', lit = 1) {
   return { key: `${tone}|${L.q}|${lit}`, lit: litC, shadow: shC, l: [lit * Math.cos(e) * 0.82, -Math.sin(e) * 0.82, 0.56] };
 }
 
-// puffTinted(i, tint) -> a 128 px canvas of puff shape i, lit by tint.
+// A sheet: the six puff shapes of one tint (or glow) side by side in one canvas, so a plume's puffs all come from one
+// texture and the GPU draws a run of them as one batch instead of switching textures puff by puff. A cell is one
+// shape's square on its sheet; put() draws cells and plain canvases alike.
+const CELLS = new WeakMap();
+function cellOf(sheet, i, w = PS, h = PS) {
+  let cs = CELLS.get(sheet);
+  if (!cs) CELLS.set(sheet, (cs = []));
+  return cs[i] || (cs[i] = { sheet, sx: i * w, sy: 0, sw: w, sh: h });
+}
+function puffSheet(key, paint) {
+  return sprite(key, () => {
+    const c = canvas(PS * PUFFS, PS), g = c.getContext('2d');
+    for (let i = 0; i < PUFFS; i++) { const img = g.createImageData(PS, PS); paint(i, img.data); g.putImageData(img, i * PS, 0); }
+    return c;
+  });
+}
+
+// puffTinted(i, tint) -> puff shape i (a 128 px cell), lit by tint.
 export function puffTinted(i, tint) {
   i = ((i % PUFFS) + PUFFS) % PUFFS;
-  return sprite(`puff${i}|${tint.key}`, () => {
-    const F = puffField(i), c = canvas(PS, PS), g = c.getContext('2d'), img = g.createImageData(PS, PS), d = img.data;
+  return cellOf(puffSheet(`puffs|${tint.key}`, (i, d) => {
+    const F = puffField(i);
     const [lx, ly, lz] = tint.l, ll = Math.hypot(lx, ly, lz);
     for (let j = 0; j < PS * PS; j++) {
       const a = F.A[j]; if (a < 0.004) continue;
@@ -134,8 +151,7 @@ export function puffTinted(i, tint) {
       d[j * 4] = lerp(tint.shadow[0], tint.lit[0], t); d[j * 4 + 1] = lerp(tint.shadow[1], tint.lit[1], t);
       d[j * 4 + 2] = lerp(tint.shadow[2], tint.lit[2], t); d[j * 4 + 3] = a * 255;
     }
-    g.putImageData(img, 0, 0); return c;
-  });
+  }), i);
 }
 
 // puffGlow(i, kind, T): an emissive puff drawn with 'lighter'.
@@ -145,8 +161,9 @@ export function puffTinted(i, tint) {
 export function puffGlow(i, kind = 'under', T = 1) {
   i = ((i % PUFFS) + PUFFS) % PUFFS;
   const tk = Array.isArray(T) ? T.map((v) => Math.round(v / 8) * 8).join(',') : Math.round(T * 10) / 10;
-  return sprite(`glow${i}|${kind}|${tk}`, () => {
-    const F = puffField(i), c = canvas(PS, PS), g = c.getContext('2d'), img = g.createImageData(PS, PS), d = img.data;
+  if (Array.isArray(T)) T = tk.split(',').map(Number);   // the colour the key names, so one sheet serves every caller
+  return cellOf(puffSheet(`glows|${kind}|${tk}`, (i, d) => {
+    const F = puffField(i);
     for (let j = 0; j < PS * PS; j++) {
       const a = F.A[j]; if (a < 0.004) continue;
       const th = clamp(F.H[j] / 0.6);
@@ -164,67 +181,78 @@ export function puffGlow(i, kind = 'under', T = 1) {
       }
       d[j * 4] = col[0]; d[j * 4 + 1] = col[1]; d[j * 4 + 2] = col[2]; d[j * 4 + 3] = clamp(e) * 255;
     }
-    g.putImageData(img, 0, 0); return c;
-  });
+  }), i);
 }
 
-// put(ctx, img, x, y, r, a): draw a square sprite centred at (x, y) with radius r, at alpha a. Mirror with r < 0.
+// put(ctx, img, x, y, r, a): draw a square sprite (a canvas or a sheet cell) centred at (x, y) with radius r, at alpha
+// a. Mirror with r < 0.
 export function put(ctx, img, x, y, r, a = 1) {
   if (a <= 0.004 || r === 0) return;
   ctx.globalAlpha = Math.min(1, a);
-  if (r < 0) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(img, r, r, -2 * r, -2 * r); ctx.restore(); }
+  if (r < 0) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1);
+    if (img.sheet) ctx.drawImage(img.sheet, img.sx, img.sy, img.sw, img.sh, r, r, -2 * r, -2 * r); else ctx.drawImage(img, r, r, -2 * r, -2 * r);
+    ctx.restore();
+  } else if (img.sheet) ctx.drawImage(img.sheet, img.sx, img.sy, img.sw, img.sh, x - r, y - r, 2 * r, 2 * r);
   else ctx.drawImage(img, x - r, y - r, 2 * r, 2 * r);
 }
 
 // ---------- flames ----------
 // flameSprite(i): a tongue of flame, base at the bottom centre, 48 x 128 px, coloured by the heat ramp. Draw 'lighter'.
 export const FW = 48, FH = 128;
+// The five tongues of one heat share a sheet (see puffSheet): flameSprite returns tongue i's cell.
 export function flameSprite(i = 0, hot = 1) {
   i = ((i % 5) + 5) % 5;
-  return sprite(`flame${i}|${hot}`, () => {
-    const c = canvas(FW, FH), g = c.getContext('2d'), img = g.createImageData(FW, FH), d = img.data;
-    // A tongue is not a teardrop: the column is bent by turbulence, its upper half forks into two or three licks
-    // (each sprite its own way), and the top is eaten into ragged holes and loose wisps.
-    const forks = [2, 3, 1, 2, 3][i], spread = [0.42, 0.5, 0, 0.36, 0.46][i];
-    for (let py = 0; py < FH; py++) {
-      const v = 1 - (py + 0.5) / FH; // 0 at the base, 1 at the tip
-      const wv = 0.92 * Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.95 + 0.1)), 0.75) * Math.pow(1 - v, 0.4);
-      const sway = (fbm(v * 2.6 + i * 5.3, i * 3.1, 31 + i, 3) - 0.5) * 0.9 * v + (fbm(v * 7 + i * 2.1, 4.2 + i, 41 + i, 2) - 0.5) * 0.35 * v;
-      const split = smooth(0.32, 0.75, v);
-      for (let px = 0; px < FW; px++) {
-        const u = ((px + 0.5) / FW) * 2 - 1;
-        const curl = (vn(u * 2.2 + i, v * 5.4, 196 + i) - 0.5) * 0.29 * smooth(0.07, 0.8, v);
-        let dd = Math.abs(u - sway + curl) / Math.max(wv, 0.02);
-        if (forks > 1) {
-          // the licks: narrower columns fanning apart as they climb, each with its own wobble
-          for (let f = 0; f < forks; f++) {
-            const off = (f / (forks - 1) - 0.5) * 2 * spread * split * (0.6 + 0.4 * v);
-            const wob = (vn(v * 5 + f * 3.7 + i, f + i * 1.3, 61 + i) - 0.5) * 0.25 * split;
-            const w2 = Math.max(wv * (0.55 + 0.15 * (f % 2)), 0.02);
-            dd = Math.min(dd * (1 + split * 0.9), Math.abs(u - sway - off - wob) / w2);
-          }
-        }
-        const tex = 0.56 + 0.85 * fbm(u * 3 + i, v * 7 - i * 2, 57 + i, 3);
-        let I = Math.pow(clamp(1 - dd), 1.2) * Math.pow(1 - v, 0.6) * tex;
-        // erosion: noise bites into the upper flame, so its edge is torn and bits break loose
-        const bite = fbm(u * 4.5 + i * 2, v * 10 - i, 83 + i, 3);
-        I -= smooth(0.2, 0.9, v) * smooth(0.45, 0.75, bite) * 0.55;
-        I *= smooth(0, 0.08, v + 0.02);
-        if (I <= 0.01) continue;
-        const col = heat(clamp(I * (1.5 + 0.23 * (1 - v)) * hot));
-        const j = (py * FW + px) * 4;
-        d[j] = col[0]; d[j + 1] = col[1]; d[j + 2] = col[2]; d[j + 3] = smooth(0.0, 0.5, I) * 255;
-      }
-    }
-    g.putImageData(img, 0, 0); return c;
+  const sheet = sprite(`flames|${hot}`, () => {
+    const c = canvas(FW * 5, FH), g = c.getContext('2d');
+    for (let k = 0; k < 5; k++) { const img = g.createImageData(FW, FH); flameInto(k, hot, img.data); g.putImageData(img, k * FW, 0); }
+    return c;
   });
+  return cellOf(sheet, i, FW, FH);
 }
+function flameInto(i, hot, d) {
+  // A tongue is not a teardrop: the column is bent by turbulence, its upper half forks into two or three licks
+  // (each sprite its own way), and the top is eaten into ragged holes and loose wisps.
+  const forks = [2, 3, 1, 2, 3][i], spread = [0.42, 0.5, 0, 0.36, 0.46][i];
+  for (let py = 0; py < FH; py++) {
+    const v = 1 - (py + 0.5) / FH; // 0 at the base, 1 at the tip
+    const wv = 0.92 * Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.95 + 0.1)), 0.75) * Math.pow(1 - v, 0.4);
+    const sway = (fbm(v * 2.6 + i * 5.3, i * 3.1, 31 + i, 3) - 0.5) * 0.9 * v + (fbm(v * 7 + i * 2.1, 4.2 + i, 41 + i, 2) - 0.5) * 0.35 * v;
+    const split = smooth(0.32, 0.75, v);
+    for (let px = 0; px < FW; px++) {
+      const u = ((px + 0.5) / FW) * 2 - 1;
+      const curl = (vn(u * 2.2 + i, v * 5.4, 196 + i) - 0.5) * 0.29 * smooth(0.07, 0.8, v);
+      let dd = Math.abs(u - sway + curl) / Math.max(wv, 0.02);
+      if (forks > 1) {
+        // the licks: narrower columns fanning apart as they climb, each with its own wobble
+        for (let f = 0; f < forks; f++) {
+          const off = (f / (forks - 1) - 0.5) * 2 * spread * split * (0.6 + 0.4 * v);
+          const wob = (vn(v * 5 + f * 3.7 + i, f + i * 1.3, 61 + i) - 0.5) * 0.25 * split;
+          const w2 = Math.max(wv * (0.55 + 0.15 * (f % 2)), 0.02);
+          dd = Math.min(dd * (1 + split * 0.9), Math.abs(u - sway - off - wob) / w2);
+        }
+      }
+      const tex = 0.56 + 0.85 * fbm(u * 3 + i, v * 7 - i * 2, 57 + i, 3);
+      let I = Math.pow(clamp(1 - dd), 1.2) * Math.pow(1 - v, 0.6) * tex;
+      // erosion: noise bites into the upper flame, so its edge is torn and bits break loose
+      const bite = fbm(u * 4.5 + i * 2, v * 10 - i, 83 + i, 3);
+      I -= smooth(0.2, 0.9, v) * smooth(0.45, 0.75, bite) * 0.55;
+      I *= smooth(0, 0.08, v + 0.02);
+      if (I <= 0.01) continue;
+      const col = heat(clamp(I * (1.5 + 0.23 * (1 - v)) * hot));
+      const j = (py * FW + px) * 4;
+      d[j] = col[0]; d[j + 1] = col[1]; d[j + 2] = col[2]; d[j + 3] = smooth(0.0, 0.5, I) * 255;
+    }
+  }
+}
+
 // flame(ctx, i, x, y, w, h, lean, a): one tongue standing at (x, y), w wide, h tall, its tip leaning by `lean` (x per h).
 export function flame(ctx, i, x, y, w, h, lean = 0, a = 1, hot = 1) {
   if (a <= 0.004 || h <= 0) return;
   ctx.save(); ctx.globalAlpha = Math.min(1, a);
   ctx.transform(w / FW, 0, (-lean * h) / FH, h / FH, x, y); // a sheared frame: the tip sits lean * h to the side
-  ctx.drawImage(flameSprite(i, hot), -FW / 2, -FH);
+  const f = flameSprite(i, hot);
+  ctx.drawImage(f.sheet, f.sx, f.sy, f.sw, f.sh, -FW / 2, -FH, FW, FH);
   ctx.restore();
 }
 
@@ -268,5 +296,11 @@ export function ballistic(vx, vy, t, k = 1.5, g = 200) {
   return [vx * e, vy * e + (g / k) * (t - e)];
 }
 
-// noisy(o): how much of each extra a frame can afford, from the pixel scale: draw less detail when small.
-export const lod = (o) => (o.scale >= 0.5 ? 1 : o.scale >= 0.25 ? 0.6 : 0.35);
+// FX: what the renderer tells the effects about the frame. dpr: device pixels per CSS pixel (o.scale is in device
+// pixels, so detail is judged in CSS pixels and a sharper screen does not multiply the work). detail: the frame's
+// share of full detail (1 normally; the renderer lowers it when a frame holds more effects than it can draw in time).
+export const FX = { dpr: 1, detail: 1 };
+// lod(o, size): how much of each extra a frame can afford, from how big the effect is on screen: size is its extent in
+// its own units (320 when not given), full detail from 160 CSS pixels up, falling off smoothly below that (a far splash
+// gets a few jets, not the hundred a near one has), and times FX.detail.
+export const lod = (o, size = 320) => clamp((((o.scale || 1) / FX.dpr) * size) / 160, 0.12, 1) * FX.detail;
