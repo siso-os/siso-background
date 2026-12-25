@@ -6,9 +6,13 @@
 //
 // URL: ?t= start second, ?h= start hour (17.0), ?day= seconds per day (1440), ?freeze=1 one frame at ?t= and stop,
 // ?x= ?y= place the camera, ?seed=, ?auto=0 no drift, ?selftest=1 run the self-tests, ?stats=1 frame times,
-// ?dpr= cap for the 2D layers (1), ?sky= most backdrop pixels (2000000), ?events=patrol,flyby only these events,
+// ?dpr= cap for the 2D layers (2: the screen's own pixels), ?sky= most backdrop pixels (2000000), ?events=patrol,flyby only these events,
 // ?zoom= how far the view is zoomed in (1.25; the self-test always uses 1), ?story=0|1, ?beat= start at a story beat,
 // ?art=0 the coded art only (no painted images), ?grade=blue the earlier navy night instead of black and ember.
+// ?embed=1 the scene as a live background in another app's frame (T3 Code's theme backgroundPage): every pixel the
+// screen has (the 2D layers and the backdrop at the full devicePixelRatio, never cut back), no hint, story bar, link,
+// keys or pointer; it posts { type: 't3-background-page', state: 'ready' } to its parent once it has drawn, and stops
+// and starts drawing when the parent posts 'paused' and 'running'. ?dpr= and ?sky= still cap it.
 
 import { Renderer } from './engine/renderer.js';
 import { Camera } from './engine/camera.js';
@@ -23,11 +27,12 @@ export const HOME_X = 1500;   // the camera starts with the SISO home bay coming
 export function params(search = location.search) {
   const q = new URLSearchParams(search);
   const num = (k, d) => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
+  const embed = q.get('embed') === '1';
   return {
     t: num('t', 0), h: num('h', 17.0), day: Math.max(1, num('day', 1440)),
     freeze: q.get('freeze') === '1', x: q.has('x') ? num('x', null) : null, y: q.has('y') ? num('y', null) : null,
     seed: Math.trunc(num('seed', 0)), auto: q.get('auto') !== '0', selftest: q.get('selftest') === '1',
-    stats: q.get('stats') === '1', dpr: num('dpr', 1), sky: num('sky', 2.0e6),
+    stats: q.get('stats') === '1', dpr: num('dpr', embed ? Infinity : 2), sky: num('sky', embed ? Infinity : 2.0e6), embed,
     zoom: q.get('selftest') === '1' ? 1 : num('zoom', 1.25),
     events: q.get('events') ? q.get('events').split(',') : null,
     reduced: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -182,9 +187,11 @@ async function boot() {
   };
   const step = (d) => { const b = story.beat(clock()); jumpTo(b.i + d); };
   if (story && P.beat !== null) jumpTo(P.beat);
-  wireKeys(cam, { onHint: showHint, onBeat: story ? step : null });
-  wirePointer($('near'), cam);
-  const bar = story && !P.freeze && !P.selftest ? storyBar(story, { jump: jumpTo }) : null;
+  if (!P.embed) {
+    wireKeys(cam, { onHint: showHint, onBeat: story ? step : null });
+    wirePointer($('near'), cam);
+  }
+  const bar = story && !P.freeze && !P.selftest && !P.embed ? storyBar(story, { jump: jumpTo }) : null;
   const fade = story ? $('fade') : null;
   window.scene = scene;
   scene.clock = clock; scene.jump = jumpTo; scene.artReady = artReady;
@@ -208,12 +215,14 @@ async function boot() {
     if (window.__errors && window.__errors.length) d.error = window.__errors[0].slice(0, 300);
     return;
   }
-  if (!P.selftest) requestAnimationFrame(() => showHint());
+  if (!P.selftest && !P.embed) requestAnimationFrame(() => showHint());
 
   // the loop: t from the clock, the camera stepped by the real frame time
   const stats = P.stats ? $('stats') : null;
   if (stats) stats.hidden = false;
-  let last = start, n = 0, acc = 0, slow = 0;
+  let last = start, n = 0, acc = 0, slow = 0, raf = 0, paused = false, frames = 0;
+  let firstFrame;
+  const drawnOnce = new Promise((res) => { firstFrame = res; });
   const tick = (now) => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const t = clock(now);
@@ -221,21 +230,51 @@ async function boot() {
     const st = scene.frame(t);
     if (fade) { const f = story.fade(t); fade.style.opacity = f > 0.002 ? f.toFixed(3) : '0'; }
     if (bar) bar.update(t);
-    // keep 60 fps: if frames run long for two seconds, draw the backdrop at fewer pixels, then the layers too
+    if (++frames === 1) firstFrame();
+    // keep 60 fps on a slower machine: if frames run long for two seconds, draw the backdrop at fewer pixels (the sky is
+    // soft, so it shows least), then the layers a little coarser, never below 1.5 pixels per CSS pixel (below that the
+    // paintings go soft, which is what this page is for). Not in a host's frame, which asked for every pixel (?dpr= and
+    // ?sky= cap that instead).
     acc += dt; n++;
     if (n >= 120) {
       const avg = acc / n;
-      if (avg > 0.0185 && renderer.skyPx > 0.5e6) { renderer.skyPx *= 0.8; fit(); slow++; }
-      else if (avg > 0.0185 && renderer.dpr > 0.75) { renderer.dpr = Math.max(0.75, renderer.dpr - 0.125); fit(); slow++; }
+      if (P.embed) { /* full size, always */ }
+      else if (avg > 0.0185 && renderer.skyPx > 0.8e6) { renderer.skyPx *= 0.8; fit(); slow++; }
+      else if (avg > 0.0185 && renderer.dpr > 1.5) { renderer.dpr = Math.max(1.5, renderer.dpr - 0.25); fit(); slow++; }
       if (stats) {
         const L = st.layers;
         stats.textContent = `${(1000 * avg).toFixed(1)} ms/frame  draw ${st.total.toFixed(1)}  sky ${st.sky.toFixed(1)}  far ${L.far.ms.toFixed(1)}  mid ${L.mid.ms.toFixed(1)}  main ${L.main.ms.toFixed(1)}  near ${L.near.ms.toFixed(1)}  items ${st.drawn}/${st.items}  sky ${renderer.skyW}x${renderer.skyH}${slow ? ' (cut ' + slow + ')' : ''}  x ${cam.x.toFixed(0)} y ${cam.y.toFixed(0)}`;
       }
       acc = 0; n = 0;
     }
-    requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  raf = requestAnimationFrame(tick);
+  scene.frames = () => frames;
+  if (P.embed) {
+    embedHost({
+      // ready once the first frame is drawn with its painted art (or 6 s on without it), and drawn again with it
+      drawn: drawnOnce.then(() => Promise.race([artReady(), new Promise((res) => setTimeout(res, 6000))]))
+        .then(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))),
+      pause() { if (!paused) { paused = true; cancelAnimationFrame(raf); } },
+      // the clock is real time, so the story picks up where it would be; the camera steps from now
+      run() { if (paused) { paused = false; last = performance.now(); raf = requestAnimationFrame(tick); } },
+    });
+  }
+}
+
+// In another app's frame (?embed=1): tell the parent when the scene has drawn, and pause and run when it says so.
+// Only the parent may pause it; the page takes no other input there.
+export const EMBED_MESSAGE = 't3-background-page';
+export function embedHost({ drawn, pause, run }, win = window) {
+  if (win.parent === win) return false;
+  win.addEventListener('message', (e) => {
+    if (e.source !== win.parent || !e.data || e.data.type !== EMBED_MESSAGE) return;
+    if (e.data.state === 'paused') pause();
+    else if (e.data.state === 'running') run();
+  });
+  drawn.then(() => win.parent.postMessage({ type: EMBED_MESSAGE, state: 'ready' }, '*'));
+  return true;
 }
 
 if (typeof document !== 'undefined' && document.getElementById('sky')) boot().catch((e) => console.error('boot: ' + (e && e.stack || e)));

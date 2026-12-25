@@ -43,11 +43,16 @@ export default {
     ctx.save();
     ctx.translate(0, CY); ctx.rotate(t * 0.12);
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 72; i++) {
-      if (i % 24 > 19) continue;
-      const a = (i / 72) * Math.PI * 2, r0 = R + 9, r1 = R + (i % 6 === 0 ? 17 : 13);
-      ctx.strokeStyle = css(mix(ORANGE, AMBER, (i % 24) / 24), 0.75 * amt); ctx.lineWidth = i % 6 === 0 ? 2 : 1;
-      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
+    // one stroke per tick position along an arc, for that tick on all three arcs (they share colour and width)
+    for (let j = 0; j < 20; j++) {
+      const r0 = R + 9, r1 = R + (j % 6 === 0 ? 17 : 13);
+      ctx.strokeStyle = css(mix(ORANGE, AMBER, j / 24), 0.75 * amt); ctx.lineWidth = j % 6 === 0 ? 2 : 1;
+      ctx.beginPath();
+      for (let i = j; i < 72; i += 24) {
+        const a = (i / 72) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      }
+      ctx.stroke();
     }
     ctx.restore();
     // the lion

@@ -13,6 +13,7 @@ let INDEX = null;
 let BASE = 'img/';
 const IMGS = new Map();     // name -> Image
 const waiting = new Set();  // names still loading
+const DECODED = new WeakSet();
 let idle = [];              // resolvers waiting for the loads to finish
 
 export const artOn = () => !!INDEX;
@@ -44,11 +45,15 @@ function img(name) {
     im.decoding = 'async';
     waiting.add(name);
     const done = () => { waiting.delete(name); if (!waiting.size) { const r = idle; idle = []; r.forEach((f) => f()); } };
-    im.onload = done; im.onerror = done;
+    // drawn only once decoded off the main thread: a first draw of an undecoded image decodes it inside the frame.
+    // (Capped at 400 ms: headless Chromium's virtual time, which the stills run under, never settles decode().)
+    im.onload = () => Promise.race([im.decode && im.decode().catch(() => {}), new Promise((r) => setTimeout(r, 400))])
+      .then(() => { DECODED.add(im); done(); });
+    im.onerror = done;
     im.src = BASE + name + '.webp';
     IMGS.set(name, im);
   }
-  return im.complete && im.naturalWidth ? im : null;
+  return DECODED.has(im) && im.naturalWidth ? im : null;
 }
 
 // How much of each light, from L: night as the sun goes down, dusk while it is low and golden. Lights a look lacks
@@ -82,7 +87,9 @@ function drawSet(ctx, set, L, k, fit, fitTo, alpha = 1) {
   const order = Object.keys(set).filter((l) => w[l] > 0.003).sort((p, q) => w[q] - w[p]);
   if (!order.length) order.push(Object.keys(set)[0]);
   let sum = 0, drew = false;
-  const a0 = ctx.globalAlpha;
+  const a0 = ctx.globalAlpha, q0 = ctx.imageSmoothingQuality;
+  // mipmapped: a painting drawn at a fraction of its pixels stays clean instead of aliasing and shimmering as it moves
+  ctx.imageSmoothingQuality = 'medium';
   for (const l of order) {
     const name = set[l], m = INDEX.img[name], im = m && img(name);
     sum += w[l] || 1;
@@ -94,7 +101,7 @@ function drawSet(ctx, set, L, k, fit, fitTo, alpha = 1) {
     else ctx.drawImage(im, -dw / 2, -dh, dw, dh);
     drew = true;
   }
-  ctx.globalAlpha = a0;
+  ctx.globalAlpha = a0; ctx.imageSmoothingQuality = q0;
   return drew;
 }
 

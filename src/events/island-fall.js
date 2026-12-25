@@ -8,6 +8,7 @@ import { clamp, smooth, lerp, hr, bez2, missile, blast, burning, collapse, crane
 const TI = 12;           // when it hits (s after t0)
 const SPAN = 92;
 const BACK = 14;         // the last seconds of the span: the new island coming down into place
+const JS = 2.2;          // the jets' scale (1.3 read as a speck)
 
 // The island to drop: hanging over the bay in view now, and over the city (as the camera sees it) when it lands.
 function pick(seed, at) {
@@ -53,10 +54,10 @@ export default {
     const bs = buildings(at.seed, xc - half, xc + half).map((b) => ({ ...b, at: TI + 0.5 + Math.abs(b.x - xc) / 350 + r.range(0, 0.3) }));
     // the jets and their missiles into the engine drums (enemy frame: the underside, about -78 in the middle)
     const eng = [[0, -80], [-80, -96], [80, -96], [-150, -125]].map(([x, y]) => [x * s, y * s]);
-    const jets = [0, 1].map((k) => ({ y: isl.y - r.range(260, 380) - k * 60, z: 0.9 + k * 0.03, x0: isl.x - 1450 - k * 140, v: r.range(330, 380), fire: 0.9 + k * 0.5, seed: k }));
+    const jets = [0, 1].map((k) => ({ y: isl.y - r.range(260, 380) - k * 100, z: 0.9 + k * 0.03, x0: isl.x - 1450 - k * 220, v: r.range(330, 380), fire: 0.9 + k * 0.5, seed: k }));
     const ms = eng.map((e, k) => {
       const j = jets[k % 2], tl = j.fire + (k >> 1) * 0.25, fl = r.range(1.6, 2.1);
-      return { tl, fl, from: [j.x0 + j.v * tl + 20, j.y + 6, j.z], e, seed: r.int(0, 3) };
+      return { tl, fl, from: [j.x0 + j.v * tl + 15 * JS, j.y + 4.5 * JS, j.z], e, seed: r.int(0, 3) };
     });
     return { ix: isl.x, iy: isl.y, iz: isl.z, s, iseed: isl.seed, lean, push, xc, zc, half, bs, ms, jets, wind: r.range(0.4, 0.8) };
   },
@@ -100,8 +101,8 @@ export default {
     // the jets
     for (const j of ev.jets) {
       const x = j.x0 + j.v * u;
-      if (u < 9) out.push({ id: 'air.jet-siso', x, y: j.y + Math.sin(u * 0.8 + j.seed) * 6, z: j.z, s: 1.3, state: u >= j.fire && u < j.fire + 1.4 ? 'fire' : 'idle', p: clamp((u - j.fire) / 1.4), seed: j.seed, kind: 'air', extra: {} });
-      if (u < 9) lights.push({ x: x - 26, y: j.y, z: j.z, r: 40, c: [150, 190, 255], a: 0.4, water: false });
+      if (u < 9) out.push({ id: 'air.jet-siso', x, y: j.y + Math.sin(u * 0.8 + j.seed) * 6, z: j.z, s: JS, state: u >= j.fire && u < j.fire + 1.4 ? 'fire' : 'idle', p: clamp((u - j.fire) / 1.4), seed: j.seed, kind: 'air', extra: {} });
+      if (u < 9) lights.push({ x: x - 20 * JS, y: j.y, z: j.z, r: 30 * JS, c: [150, 190, 255], a: 0.4, water: false });
     }
     // the missiles into the engines, and the drums bursting and burning
     for (const m of ev.ms) {

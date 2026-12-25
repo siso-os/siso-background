@@ -64,7 +64,9 @@ const NEED = {
 };
 
 const report = { events: [], problems: [] };
-const plain = (items) => JSON.stringify(items.filter((it) => !it.overlay), (k, v) => (typeof v === 'function' ? undefined : v));
+// overlays and screen items (a light layer drawn in depth order) are engine-drawn functions with no asset id
+const drawn = (it) => !it.overlay && !it.screen;
+const plain = (items) => JSON.stringify(items.filter(drawn), (k, v) => (typeof v === 'function' ? undefined : v));
 
 for (const [eid, need] of Object.entries(NEED)) {
   const row = { id: eid, ok: false, problems: [], space: !!need.space };
@@ -91,7 +93,7 @@ for (const [eid, need] of Object.entries(NEED)) {
   for (let u = 0; u <= ev.dur; u += 0.25) {
     const t = ev.t0 + u;
     const view = makeView(W, H, autoX(t), camY);
-    const items = director.items(t, L, view).filter((it) => !it.overlay);
+    const items = director.items(t, L, view).filter(drawn);
     if (u % 2 === 0 && plain(director.items(t, L, view)) !== plain(items)) bad(`not a pure function of time: two calls at t0+${u} differ`);
     for (const it of items) { if (!byId.has(it.id)) unknown.add(it.id); it.state = it.state || (byId.get(it.id)?.states || [])[0]; }
     const over = typeof director.states === 'function' ? (director.states(t) || []).map((s) => ({ id: s.id, state: s.state })) : [];

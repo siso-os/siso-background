@@ -8,8 +8,8 @@ const SPEED = { cruise: 0.6, fast: 1, slow: 0.3 };
 export const WAKE_W = 512;
 
 export function wake(ctx, o, { speed = 0.6, seed = 0, W = WAKE_W } = {}) {
-  const L = o.L, t = o.t || 0, q = lod(o);
-  const stern = W / 2, len = Math.min(W, 110 + 300 * speed);
+  const L = o.L, t = o.t || 0;
+  const stern = W / 2, len = Math.min(W, 110 + 300 * speed), q = lod(o, len * 1.3);
   const v = 40 + 140 * speed;
   const foam = foamColor(L), soft = foamColor(L, -0.35), fa = 1 - L.night * 0.13;
   const near = 13 + 8 * speed, far = -9 - 6 * speed;
@@ -25,9 +25,12 @@ export function wake(ctx, o, { speed = 0.6, seed = 0, W = WAKE_W } = {}) {
   ctx.quadraticCurveTo(stern - len * 0.44, near * 0.72, stern, 0);
   ctx.fill();
 
-  const count = Math.round(46 * (0.55 + 0.45 * q)), step = len / count;
+  const count = Math.round(6 + 12 * q), step = len / count;   // each puff stretched along its step, so fewer, longer ones
   const mist = { key: `foam|${L.q}|${o.lit}`, lit: foam, shadow: soft, l: [o.lit * 0.48, -0.65, 0.56] };
   ctx.lineCap = 'round';
+  // the foam lines are gathered into a few strokes (by how bright and how thick), drawn after all the puffs: one run
+  // of one texture, then four strokes, instead of a puff and a stroke for every step
+  const lines = [[], [], [], []];
   for (const [arm, reach] of [[0, far], [1, near]]) {
     for (let i = 0; i < count; i++) {
       const f = i / count, x = stern - 3 - f * len;
@@ -44,21 +47,28 @@ export function wake(ctx, o, { speed = 0.6, seed = 0, W = WAKE_W } = {}) {
       put(ctx, puffTinted(i + arm + seed, mist), 0, 0, r, a * 0.86);
       ctx.restore();
       if (turbulence < 0.29) continue;
-      ctx.strokeStyle = css(foam, a * (arm ? 0.84 : 0.65));
-      ctx.lineWidth = (1.6 + 1.9 * turbulence) * (1 - f * 0.46);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x - step * 0.32, y + wave * 0.28, x - step * (0.48 + 0.49 * turbulence), y + reach / count);
-      ctx.stroke();
+      const la = a * (arm ? 0.84 : 0.65), lw = (1.6 + 1.9 * turbulence) * (1 - f * 0.46);
+      lines[(la > 0.4 ? 2 : 0) + (lw > 2.4 ? 1 : 0)].push([x, y, step, wave, turbulence, reach / count]);
     }
   }
+  lines.forEach((set, k) => {
+    if (!set.length) return;
+    ctx.strokeStyle = css(foam, k >= 2 ? 0.58 : 0.26);
+    ctx.lineWidth = k % 2 ? 2.9 : 1.9;
+    ctx.beginPath();
+    for (const [x, y, st, wave, tu, dy] of set) {
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x - st * 0.32, y + wave * 0.28, x - st * (0.48 + 0.49 * tu), y + dy);
+    }
+    ctx.stroke();
+  });
 
-  const churn = Math.round((14 + 19 * speed) * q), churnLen = 52 + 94 * speed;
+  const churn = Math.max(4, Math.round((8 + 10 * speed) * q)), churnLen = 52 + 94 * speed;
   for (let i = 0; i < churn; i++) {
     const a = frac(t * (0.8 + speed) + i / churn);
     const x = stern - 5 - a * churnLen;
     const offset = (ih(i, 2, seed) - 0.52) * (7 + 20 * a);
-    const r = 6 + (8 + 5 * a) * speed * ih(i, 3, seed);
+    const r = (6 + (8 + 5 * a) * speed * ih(i, 3, seed)) * 1.25;
     ctx.save();
     ctx.translate(x, offset - speed * 5 * (1 - a));
     ctx.scale(1.55, 0.39 + speed * 0.22);
@@ -66,7 +76,7 @@ export function wake(ctx, o, { speed = 0.6, seed = 0, W = WAKE_W } = {}) {
     ctx.restore();
   }
 
-  const spray = smooth(0.45, 1, speed), drops = Math.round(23 * q);
+  const spray = smooth(0.45, 1, speed), drops = Math.round(8 * q);
   for (let i = 0; i < drops && spray > 0; i++) {
     const a = frac(t * 1.6 + ih(i, 4, seed));
     const x = stern - 4 - (27 + 65 * ih(i, 5, seed)) * a * spray;

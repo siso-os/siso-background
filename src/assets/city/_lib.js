@@ -5,6 +5,7 @@
 import { cached, css, mix, scale, shade, glow, rimColour, glassColour, windowLights } from '../../core/paint.js';
 import { rng, clamp, lerp, smooth } from '../../core/rng.js';
 import { smokeColumn } from '../islands/_lib.js';
+import { puffTinted, put, FX } from '../fx/_lib.js';
 
 export { cached, css, mix, scale, shade, glow, rimColour, glassColour, windowLights, rng, clamp, lerp, smooth, smokeColumn };
 
@@ -359,13 +360,15 @@ export function dust(ctx, o, cx, y, w, amt, t, seed, rise = 1) { // a billowing 
   const hv = 34 * rise * (0.4 + amt), vg = ctx.createRadialGradient(cx, y - hv * 0.3, 0, cx, y - hv * 0.3, w * 0.8 + hv * 0.4);
   vg.addColorStop(0, css(sh, 0.5 * amt)); vg.addColorStop(1, css(sh, 0));
   ctx.fillStyle = vg; ctx.fillRect(cx - w - hv, y - hv * 1.5, (w + hv) * 2, hv * 2);
-  for (let i = 0; i < 26; i++) {
+  // the billows: shaded puffs off one sheet (one texture, drawn as a batch), not a radial gradient made for each
+  const tint = { key: `bdust|${L.q}|${lit}`, lit: li, shadow: sh, l: [lit * 0.6, -0.62, 0.5] };
+  const n = Math.max(6, Math.round(26 * FX.detail)), grow = Math.sqrt(26 / n), ga = ctx.globalAlpha;
+  for (let i = 0; i < n; i++) {
     const v = r(), x = cx + (r() - 0.5) * w * (0.8 + 0.6 * amt) * (1 + v * 0.4), yy = y - v * 34 * rise * amt + (r() - 0.5) * 4 - Math.sin(t * 0.6 + i) * v * 2;
     const rad = (3 + r() * 8 + v * 10) * (0.5 + 0.7 * amt), a = 0.42 * amt * (1 - 0.5 * v);
-    const gr = ctx.createRadialGradient(x + lit * rad * 0.3, yy - rad * 0.35, rad * 0.05, x, yy, rad);
-    gr.addColorStop(0, css(li, a)); gr.addColorStop(0.5, css(mix(li, sh, 0.6), a * 0.8)); gr.addColorStop(1, css(sh, 0));
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, yy, rad, 0, Math.PI * 2); ctx.fill();
+    put(ctx, puffTinted(i + seed, tint), x, yy, rad * 1.1 * grow, ga * a * 1.1);
   }
+  ctx.globalAlpha = ga;
 }
 
 // building(def): def = { id, title, about, w, h, variants, ref, salt, plan(r, seed) -> spec, paint(g, o, spec, dead, seed), live(ctx, o, spec, seed) }
@@ -399,7 +402,8 @@ export function building(def) {
     const L = o.L, t = o.t || 0, pts = jagTop(sp, seed);
     if (L.night > 0.05 || L.windows > 0.3) { // embers in the break
       const r = rng(seed * 5 + 2), op = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 10; i++) {
+      const ne = (o.scale || 1) < 0.6 ? 0 : Math.round(10 * FX.detail);   // under a pixel each below that: not worth a draw
+      for (let i = 0; i < ne; i++) {
         const [x, y] = pts[1 + Math.floor(r() * (pts.length - 2))], f = 0.5 + 0.5 * Math.sin(t * (2 + r() * 4) + i * 1.7);
         ctx.fillStyle = css([255, 120 + 60 * f, 40], 0.75 * f * amt * Math.max(L.night, L.windows * 0.7));
         ctx.fillRect(x + (r() - 0.5) * 4, y + 1 + r() * 5, 0.9, 0.9);

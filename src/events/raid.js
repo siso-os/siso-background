@@ -6,6 +6,9 @@ import { clamp, smooth, hr, bez3, bez2, missile, blast, burning, collapse, crane
 
 const N = 26;            // missiles in the salvo: two ripples of 13
 const HITS = 7;          // of them, how many land on buildings (the rest are shot down or fall in the bay)
+const CS = 1.6;          // the quay guns' scale (they were 1.2)
+const accel = (f) => f * (0.75 + 0.25 * f);
+const path = (m) => (f) => bez3(m.from, m.c1, m.c2, m.to, f);
 
 // The enemy island the salvo comes from: the nearest one over this stretch of the auto path.
 function source(seed, xc) {
@@ -60,17 +63,35 @@ export default {
       to = fate === 'sea' ? [x, 0, 1.06 + r.range(0, 0.04)] : [x, -r.range(30, 80), 1.0];
       ms.push({ i, tl, fl, from, to, fate, f: r.range(0.58, 0.8) });
     }
-    // who kills which: two in three by a quay launcher (taking turns), the rest by the quay guns (taking turns)
-    let kc = 0;
-    for (const m of ms) if (m.fate === 'kill') { m.by = sams.length && kc % 3 !== 2 ? 'sam' : 'ciws'; m.sam = kc % Math.max(1, sams.length); m.gun = kc % 2; kc++; }
     for (const m of ms) {
       const [a, b] = [m.from, m.to], dx = b[0] - a[0];
       m.c1 = [a[0] + dx * 0.22, a[1] - r.range(260, 380), a[2]];
       m.c2 = [a[0] + dx * 0.72, Math.min(a[1], b[1]) - r.range(120, 240), b[2]];
       m.seed = r.int(0, 3);
+      // a kill is met on the way down, in the top third of the frame: high enough that the guns are seen aiming at the
+      // sky, low enough to be in the picture at all (most of each arc is above it). m.f was 0.58 to 0.8 of the flight,
+      // which put most kills at the frame's top edge
+      if (m.fate === 'kill') {
+        const yk = lerp(-560, -400, (m.f - 0.58) / 0.22), p = path(m);   // its own random draw, reused
+        let top = 0.3, yt = Infinity;
+        for (let f = 0.3; f < 0.95; f += 0.01) { const y = p(accel(f))[1]; if (y < yt) { yt = y; top = f; } }
+        let f = top + 0.06;
+        while (f < 0.9 && p(accel(f))[1] < yk) f += 0.01;
+        m.f = f;
+      }
     }
     // the quay guns: two at the ends of the stretch
     const qz = 1.036, ciws = [lo + 60, hi - 40].map((x) => ({ x, y: -3, z: qz }));
+    // who kills which, in the order they are met: half by a quay gun (the nearest one free for the 1.5 s it tracks), the
+    // rest by the launchers, taking turns
+    const tk = (m) => m.tl + m.fl * m.f, free = ciws.map(() => -1e9);
+    let kc = 0, sc = 0;
+    for (const m of ms.filter((m) => m.fate === 'kill').sort((p, q) => tk(p) - tk(q))) {
+      const qx = path(m)(accel(m.f))[0];
+      const g = kc++ % 2 === 1 || !sams.length ? ciws.map((_, k) => k).sort((a, b) => Math.abs(ciws[a].x - qx) - Math.abs(ciws[b].x - qx)).find((k) => free[k] <= tk(m) - 1.5) : undefined;
+      if (g !== undefined) { m.by = 'ciws'; m.gun = g; free[g] = tk(m) + 0.3; }
+      else { m.by = 'sam'; m.sam = sc++ % Math.max(1, sams.length); }
+    }
     return { ix, iy, iz, iid: isl.id, isl: { x: ix, seed: isl.seed, bob: 1 }, ms, sams, ciws, wind: r.range(0.3, 0.8) };
   },
   marks(ev) {
@@ -84,8 +105,6 @@ export default {
   },
   items(ev, t, L, view) {
     const u = t - ev.t0, out = [], lights = [], flashes = [];
-    const path = (m) => (f) => bez3(m.from, m.c1, m.c2, m.to, f);
-    const accel = (f) => f * (0.75 + 0.25 * f);
     const pos = (m, tt) => path(m)(accel(clamp((tt - m.tl) / m.fl)));
     // the defences: launchers and the guns come up out of the quay deck
     const up = smooth(0.5, 2.2, u) * (1 - smooth(ev.dur - 2.5, ev.dur, u));
@@ -98,18 +117,18 @@ export default {
     ev.ciws.forEach((c, k) => {
       const shots = ev.ms.filter((m) => m.fate === 'kill' && m.by === 'ciws' && m.gun === k);
       const on = shots.find((m) => { const tk = m.tl + m.fl * m.f; return u >= tk - 1.5 && u < tk + 0.3; }) || null;
-      let aim = 0.55, flip = false;
+      let aim = 0.9, flip = false;
       if (on && view) {
         const q = pos(on, ev.t0 + Math.min(u, on.tl + on.fl * on.f));
         const [qx, qy] = toDepth(view, q[0], q[1], q[2], c.z);
-        const gx = c.x, gy = c.y - 14;
-        flip = qx < gx; aim = clamp(Math.atan2(gy - qy, Math.abs(qx - gx)), 0.15, 1.35);
+        const gx = c.x, gy = c.y - 11.7 * CS;
+        flip = qx < gx; aim = clamp(Math.atan2(gy - qy, Math.abs(qx - gx)), 0.4, 1.45);
         // the stream reaches out from the muzzle at the rounds' speed; after the kill its last rounds fly on and it leaves the muzzle
         const tk = on.tl + on.fl * on.f, g = clamp(((u - tk + 1.5) * 1100) / Math.max(1, Math.hypot(qx - gx, qy - gy))), a = clamp((u - tk) / 0.3);
         if (g - a > 0.01) out.push({ id: 'fx.tracer', x: gx, y: gy, z: c.z + 0.001, s: 1, state: 'siso', seed: k, kind: 'fx', extra: { points: [[(qx - gx) * a, (qy - gy) * a], [(qx - gx) * g, (qy - gy) * g]] } });
-        lights.push({ x: gx, y: gy, z: c.z, r: 60, c: [170, 200, 255], a: 0.5 });
+        lights.push({ x: gx, y: gy, z: c.z, r: 60 * CS, c: [170, 200, 255], a: 0.5 });
       }
-      const it = rising({ id: 'defence.ciws', x: c.x, y: c.y, z: c.z, s: 1.2, state: on ? 'fire' : 'idle', flip, seed: k, kind: 'defence', extra: { aim } }, up);
+      const it = rising({ id: 'defence.ciws', x: c.x, y: c.y, z: c.z, s: CS, state: on ? 'fire' : 'idle', flip, seed: k, kind: 'defence', extra: { aim } }, up);
       if (it) out.push(it);
     });
     for (const m of ev.ms) {
@@ -126,7 +145,7 @@ export default {
         }
         if (u >= tk && u < tk + 2.8) {
           const q = pos(m, ev.t0 + tk);
-          out.push({ id: 'fx.intercept', x: q[0], y: q[1] + 170 * 0.45, z: q[2] + 0.002, s: 0.45, state: m.by === 'sam' ? 'blue' : 'pop', p: (u - tk) / 2.8, seed: m.seed, kind: 'fx' });
+          out.push({ id: 'fx.intercept', x: q[0], y: q[1] + 170 * 0.5, z: q[2] + 0.002, s: 0.5, state: m.by === 'sam' ? 'blue' : 'pop', p: (u - tk) / 2.8, seed: m.seed, kind: 'fx' });
           const k = Math.exp(-(u - tk) * 3);
           lights.push({ x: q[0], y: q[1], z: q[2], r: 160, c: m.by === 'sam' ? [170, 200, 255] : [255, 170, 90], a: 0.9 * k });
         }

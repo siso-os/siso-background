@@ -2,7 +2,7 @@
 // widening, billowing and fading behind. The billows are keyed to world position, so the trail does not crawl as the
 // missile flies. enemy is dirty grey with an orange motor; siso is white with a blue-white motor; contrail is a jet's
 // thin white line. At small scale (a 50-missile swarm) it drops to a few stroked segments.
-import { clamp, smooth, vn, ih, smokeTint, puffTinted, puffGlow, put, bloom, css, mix, streak } from './_lib.js';
+import { clamp, smooth, vn, ih, smokeTint, puffTinted, puffGlow, put, bloom, css, mix, streak, lod, FX } from './_lib.js';
 
 const KIND = {
   enemy: { tone: 'black', r0: 1.5, grow: 0.047, dens: 0.91, motor: [255, 150, 50], hot: [255, 214, 140] },
@@ -66,24 +66,35 @@ export function trail(ctx, o, { points, kind = 'enemy', maxLen = 900, t = 0 } = 
       x0 = x; y0 = y;
     }
   } else {
-    const S = resample(pts, len, (s) => Math.max(2.5, (K.r0 + s * K.grow) * 0.87));
+    // Puffs a little more than their radius apart (fewer when the frame is crowded: FX.detail), each drawn bigger to
+    // keep the trail as thick. The puffs, then their glow, then the motor's spill: three runs, each one texture and one
+    // blend, so the GPU draws each run as a batch.
+    // (no further apart than 2.4 radii: past that the puffs stop overlapping and the trail breaks into beads)
+    const q = lod(o, len), gap = 1.05 / Math.max(0.44, q), grow = Math.sqrt(gap / 0.87);
+    // never closer than 2.5 CSS px on screen: near the motor the puffs would otherwise sit a pixel apart, under the hot streak
+    const S = resample(pts, len, (s) => Math.max(2.5, (2.5 * FX.dpr) / sc, (K.r0 + s * K.grow) * gap));
+    const P = [];
     for (let i = S.length - 1; i >= 0; i--) {
       const p = S[i], f = p.s / len;
       const variation = vn(p.x * 0.076 - t * 0.16, p.y * 0.076, 5);
-      const r = (K.r0 + p.s * K.grow) * (0.73 + 0.59 * variation);
+      const r = (K.r0 + p.s * K.grow) * (0.73 + 0.59 * variation) * grow;
       const al = K.dens * (1 - f) ** 1.25 * smooth(0, 6, p.s) * (0.61 + 0.59 * variation);
       const [x, y] = curl(p);
       const sh = Math.floor(ih(Math.round(p.x / 8), Math.round(p.y / 8), 9) * 6);
+      P.push({ x, y, r, al, sh, s: p.s });
       put(ctx, puffTinted(sh, tint), x, y, r * 1.6, al);
-      if (!K.motor || L.night > 0.25) {
-        put(ctx, puffGlow(sh, 'tint', color), x, y, r * 1.52, al * (K.motor ? L.night * 0.35 : 0.64));
+    }
+    const ga = K.motor ? L.night * 0.35 : 0.64;
+    // the glow on every other puff, a little bigger and stronger: it is soft, so half as many read the same
+    if (!K.motor || L.night > 0.25) for (let i = 0; i < P.length; i += 2) { const p = P[i]; if (p.al * ga > 0.02) put(ctx, puffGlow(p.sh, 'tint', color), p.x, p.y, p.r * 1.75, Math.min(1, p.al * ga * 1.6)); }
+    if (K.motor && L.night > 0.2) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of P) {
+        if (p.s >= 60) continue;
+        const spill = kind === 'siso' ? puffGlow(p.sh, 'tint', K.motor) : puffGlow(p.sh, 'under');
+        put(ctx, spill, p.x, p.y, p.r * 1.5, p.al * L.night * (1 - p.s / 60) * 0.72);
       }
-      if (K.motor && p.s < 60 && L.night > 0.2) {
-        ctx.globalCompositeOperation = 'lighter';
-        const spill = kind === 'siso' ? puffGlow(sh, 'tint', K.motor) : puffGlow(sh, 'under');
-        put(ctx, spill, x, y, r * 1.5, al * L.night * (1 - p.s / 60) * 0.72);
-        ctx.globalCompositeOperation = 'source-over';
-      }
+      ctx.globalCompositeOperation = 'source-over';
     }
   }
   if (K.motor) {

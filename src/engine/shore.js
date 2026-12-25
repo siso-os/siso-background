@@ -59,14 +59,17 @@ export function landBand(seed, i, shore) {
     // lights between the buildings after dark
     const w = L.windows;
     if (w > 0.08) {
-      for (const [u, d, b, cool] of dots) {
-        if (b > w * 1.1) continue;
-        const z = zt + (zb - zt) * d;
-        const x = v.sx(xa + taper * 0.5 + (xb - xa - taper) * u, z), y = v.sy(0, z) - v.k * 0.6;
-        const c = cool ? [190, 220, 255] : [255, 196, 120];
-        ctx.fillStyle = css(c, clamp(w * 1.2));
-        const s = Math.max(1, v.k * 0.9);
-        ctx.fillRect(x, y, s, s);
+      // all the warm ones as one path, then all the cool ones: two fills, not one for each of 260 lights
+      const s = Math.max(1, v.k * 0.9);
+      for (const want of [false, true]) {
+        ctx.beginPath();
+        for (const [u, d, b, cool] of dots) {
+          if (cool !== want || b > w * 1.1) continue;
+          const z = zt + (zb - zt) * d;
+          ctx.rect(v.sx(xa + taper * 0.5 + (xb - xa - taper) * u, z), v.sy(0, z) - v.k * 0.6, s, s);
+        }
+        ctx.fillStyle = css(want ? [190, 220, 255] : [255, 196, 120], clamp(w * 1.2));
+        ctx.fill();
       }
     }
   };
@@ -88,14 +91,14 @@ export function quay(seed, i, shore) {
     if (w > 0.1) {
       const step = 26;
       const first = Math.ceil((it.x0 - 20) / step) * step;
-      for (let x = first; x < it.x1 + 20; x += step) {
-        const sx = v.sx(x, z);
-        if (sx < -20 || sx > v.W + 20) continue;
-        const ly = top - v.k * z * 5;
-        ctx.fillStyle = css([255, 214, 150], clamp(w * 1.3));
-        ctx.fillRect(sx, ly, Math.max(1, v.k), Math.max(1, v.k));
-        spriteGlow(ctx, sx, ly, v.k * 9, [255, 190, 120], 0.35 * w);
-      }
+      // the lamps as one path, then their glows as one run of one sprite
+      const ly = top - v.k * z * 5, xs = [];
+      for (let x = first; x < it.x1 + 20; x += step) { const sx = v.sx(x, z); if (sx >= -20 && sx <= v.W + 20) xs.push(sx); }
+      ctx.beginPath();
+      for (const sx of xs) ctx.rect(sx, ly, Math.max(1, v.k), Math.max(1, v.k));
+      ctx.fillStyle = css([255, 214, 150], clamp(w * 1.3));
+      ctx.fill();
+      for (const sx of xs) spriteGlow(ctx, sx, ly, v.k * 9, [255, 190, 120], 0.35 * w);
     }
   };
 }

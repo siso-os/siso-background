@@ -21,8 +21,8 @@ const K = [
 
 const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-// The grade over the keyframes. 'ember' (the default, the owner's art direction of 20 Nov: black and ember, "more
-// futuristic"): as the sun goes, the sky goes to black with an ember band on the horizon, the haze to smoke, the
+// The grade over the keyframes. 'ember' (the default, black and
+// ember): as the sun goes, the sky goes to black with an ember band on the horizon, the haze to smoke, the
 // ambient warm; by day it does nothing. 'blue' is the earlier navy night. setGrade() picks it for the page (?grade=).
 let GRADE = 'ember';
 export const setGrade = (g) => { GRADE = g === 'blue' ? 'blue' : 'ember'; };

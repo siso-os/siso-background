@@ -3,6 +3,7 @@
 import { noiseOf, lru, bakeRelief, lightRelief, resFor } from '../nature/_lib.js';
 import { rng, clamp, lerp, smooth } from '../../core/rng.js';
 import { css, mix, scale, shade, glow, rimColour, windowLights, vgrad } from '../../core/paint.js';
+import { puffTinted, put, FX } from '../fx/_lib.js';
 
 export { clamp, lerp, smooth, rng, css, mix, scale, shade, glow, rimColour, noiseOf };
 
@@ -209,15 +210,17 @@ export function fireAt(ctx, x, y, s, t, seed, o, amt = 1) {
 export function smokeColumn(ctx, x, y, s, t, seed, o, { amt = 1, rise = 120, drift = 40, n = 9, dark = 0.6 } = {}) {
   const L = o.L, lit = o.lit >= 0 ? 1 : -1;
   const sh = mix(scale(L.ambient, 0.55), [26, 24, 24], dark), li = mix(sh, scale(L.key, 0.5 * L.keyAmt + 0.15), 0.35);
-  const m = Math.round(n * 1.8);
+  // shaded puffs off one sheet (one texture, so the column's puffs draw as a batch), not a radial gradient made for
+  // every puff; fewer of them, a little bigger, when the frame is crowded (FX.detail)
+  const tint = { key: `column|${dark}|${L.q}|${lit}`, lit: li, shadow: sh, l: [lit * 0.6, -0.62, 0.5] };
+  const m = Math.max(3, Math.round(n * 1.8 * FX.detail)), grow = Math.sqrt((n * 1.8) / m), ga = ctx.globalAlpha;
   for (let i = 0; i < m; i++) {
     const life = ((t * 0.18 + i / m + seed * 0.13) % 1);
     const yy = y - life * rise, xx = x + life * life * drift + Math.sin(i * 2.3 + seed) * s * 0.35 * (0.3 + life);
     const r = s * (0.9 + life * 2.4) + rise * 0.05 * life, a = amt * 0.34 * smooth(0, 0.08, life) * Math.pow(1 - life, 1.3);
-    const g = ctx.createRadialGradient(xx + lit * r * 0.3, yy - r * 0.3, r * 0.1, xx, yy, r);
-    g.addColorStop(0, css(li, a)); g.addColorStop(0.5, css(sh, a * 0.75)); g.addColorStop(1, css(sh, 0));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(xx, yy, r, 0, Math.PI * 2); ctx.fill();
+    put(ctx, puffTinted(i + seed, tint), xx, yy, r * 1.1 * grow, ga * a * 1.15);
   }
+  ctx.globalAlpha = ga;
 }
 
 // windows that glow after dark: tiny warm squares on a structure, seeded

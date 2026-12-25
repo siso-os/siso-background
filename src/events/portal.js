@@ -4,9 +4,11 @@
 // launches. One by one they pop and fall into the sea. The ring tightens, flares and implodes.
 
 import { clamp, smooth, lerp, hr, bez2, bez3, missile, rising, flush, cityNear, atFrac, frac, toDepth } from './_war.js';
+import { wakeOf } from '../engine/world.js';
 
 const PZ = 1.07, PS = 0.95;              // the portal's depth and scale (its ring is 190 x PS across, its centre 250 x PS up)
 const OPEN = 2.5, CLOSE = 27, SHUT = CLOSE + 1.8;
+const JS = 2.2;                            // the jets' scale (1.3 read as a speck)
 const DIE = { 'aliens.flyer': 2.2, 'aliens.craft': 3, 'aliens.walker': 2.6, 'aliens.drifter': 3 };
 const SIZE = { 'aliens.flyer': 1.25, 'aliens.craft': 0.6, 'aliens.walker': 0.75, 'aliens.drifter': 0.62 };
 
@@ -122,12 +124,12 @@ export default {
       const dk = u - a.td;
       if (a.by === 'jet') {
         const j = ev.jets.find((j) => j.a === a.i);
-        const jx = (uu) => q[0] - 420 + j.v * (uu - j.tf);
+        const jx = (uu) => q[0] - 520 + j.v * (uu - j.tf);
         if (u > j.tf - 3.5 && u < j.tf + 4) {
-          out.push({ id: 'air.jet-siso', x: jx(u), y: j.y + Math.sin(u * 0.9) * 5, z: j.z, s: 1.3, state: u >= j.tf - 0.2 && u < j.tf + 1.2 ? 'fire' : 'idle', p: clamp((u - j.tf + 0.2) / 1.4), seed: a.i, kind: 'air' });
-          lights.push({ x: jx(u) - 26, y: j.y, z: j.z, r: 40, c: [150, 190, 255], a: 0.4, water: false });
+          out.push({ id: 'air.jet-siso', x: jx(u), y: j.y + Math.sin(u * 0.9) * 5, z: j.z, s: JS, state: u >= j.tf - 0.2 && u < j.tf + 1.2 ? 'fire' : 'idle', p: clamp((u - j.tf + 0.2) / 1.4), seed: a.i, kind: 'air' });
+          lights.push({ x: jx(u) - 20 * JS, y: j.y, z: j.z, r: 30 * JS, c: [150, 190, 255], a: 0.4, water: false });
         }
-        const from = [jx(j.tf) + 20, j.y + 6, j.z];
+        const from = [jx(j.tf) + 15 * JS, j.y + 4.5 * JS, j.z];
         if (u >= j.tf && u < a.td + 1.2) missile(out, { path: (f) => bez2(from, [lerp(from[0], q[0], 0.5), from[1] + 30, (from[2] + q[2]) / 2], q, f), t0: ev.t0 + j.tf, t1: ev.t0 + a.td, linger: 1.2, t, state: 'siso', s: 0.8, view, back: 0.9, len: 260, lights });
       } else if (a.by === 'sam' && ev.quay) {
         const s = ev.quay.sam, from = [s.x, s.y - 18, s.z], tl = a.td - 1.6;
@@ -153,7 +155,8 @@ export default {
     // the warship: in from the right, firing (the asset's gun flashes and its missile off the deck) ahead of each kill
     const sx = ev.ship.x0 + ev.ship.v * u;
     const shipFire = ev.aliens.filter((a) => a.by === 'ship').map((a) => a.td - 1.3 - 2.0).find((f) => u >= f && u < f + 2.4);
-    out.push({ id: 'sea.warship', x: sx, y: 0, z: ev.ship.z, s: ev.ship.s, state: shipFire !== undefined ? 'fire' : 'idle', p: shipFire !== undefined ? (u - shipFire) / 2.4 : 0, flip: true, seed: 3, kind: 'boat', reflect: true, speed: 22, wake: true });
+    const ship = { id: 'sea.warship', x: sx, y: 0, z: ev.ship.z, s: ev.ship.s, state: shipFire !== undefined ? 'fire' : 'idle', p: shipFire !== undefined ? (u - shipFire) / 2.4 : 0, flip: true, seed: 3, kind: 'boat', reflect: true };
+    out.push(wakeOf(ship, 0.55), ship);   // its wake astern of it (the renderer's own put the churn ahead of the bow)
     // the quay defences: up out of the deck as the ring opens, back down after it shuts
     if (ev.quay) {
       const up = smooth(1, 3, u) * (1 - smooth(ev.dur - 2, ev.dur, u));

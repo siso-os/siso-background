@@ -31,15 +31,16 @@ function chunk(ctx, o, kind, x, y, sz, ang, seed, a) {
 }
 
 export function burst(ctx, o, { p = 0.5, seed = 0, R = 1, cy = -20 } = {}) {
-  const T = p * 2.6, r = rng(seed * 41 + 9), q = lod(o), L = o.L;
+  const T = p * 2.6, r = rng(seed * 41 + 9), q = lod(o, 200 * R), L = o.L;
   const dust = smokeTint(L, 'dust', o.lit || 1);
   const fade = 1 - smooth(0.8, 1, p);
   // a dust cloud where it came from
-  for (let k = 0; k < 15; k++) {
+  const nd = Math.round(3 + 12 * q);
+  for (let k = 0; k < nd; k++) {
     const ang = -Math.PI * (0.1 + r() * 0.8), d = (30 + r() * 30) * R * (1 - Math.exp(-2.5 * T));
     put(ctx, puffTinted(k + seed, dust), Math.cos(ang) * d, cy + Math.sin(ang) * d * 0.6 - T * 8, R * (11 + 34 * Math.min(1, T)), 0.42 * smooth(0, 0.15, T) * (1 - smooth(1.2, 2.6, T)));
   }
-  const n = Math.round(26 * q);
+  const n = Math.round(18 * q);
   for (let k = 0; k < n; k++) {
     const kind = k % 5 === 0 ? 'glass' : k % 7 === 0 ? 'steel' : 'conc';
     const ang = -Math.PI * (0.08 + r() * 0.84), sp = (70 + r() * 150) * R, sz = (1.4 + r() * 3.6) * R, spin = (r() - 0.5) * 16;
@@ -52,7 +53,8 @@ export function burst(ctx, o, { p = 0.5, seed = 0, R = 1, cy = -20 } = {}) {
       for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; const [, yy] = ballistic(Math.cos(ang) * sp, Math.sin(ang) * sp, m, 0.5, 320); if (cy + yy > -sz * 0.5) hi = m; else lo = m; }
       tl = hi; [x] = ballistic(Math.cos(ang) * sp, Math.sin(ang) * sp, tl, 0.5, 320); y = -sz * 0.5; rot = spin * tl;
     } else {
-      for (let j = 7; j >= 1 && kind === 'conc'; j--) {
+      const step = q > 0.6 ? 2 : 3;
+      for (let j = 7; j >= 1 && kind === 'conc'; j -= step) {
         const age = j * 0.043;
         if (age >= T) continue;
         const [bx, by] = ballistic(Math.cos(ang) * sp, Math.sin(ang) * sp, T - age, 0.5, 320);
@@ -75,7 +77,7 @@ export function rain(ctx, o, { seed = 0, H = 220, W = 160, n = 22 } = {}) {
     const y = -H + a * a * (H + 10), x = x0 + drift * a;
     const al = smooth(0, 0.08, a) * (1 - smooth(0.92, 1, a));
     const kind = k % 5 === 0 ? 'glass' : k % 7 === 0 ? 'steel' : 'conc';
-    if (kind === 'conc') for (let j = 6; j >= 1; j--) {
+    if (kind === 'conc') for (let j = 6; j >= 1; j -= 2) {
       const aj = Math.max(0, a - j * 0.018), curl = Math.sin(a * 7 + k) * j * j * 0.12;
       put(ctx, puffTinted(k + j, dust), x0 + drift * aj + curl, -H + aj * aj * (H + 10), sz * (0.95 + j * 0.48), 0.58 * al * (1 - j / 7));
     }

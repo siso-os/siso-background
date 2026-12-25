@@ -3,14 +3,15 @@
 
     python3 tools/art.py ZIPDIR [OUTDIR]
 
-ZIPDIR holds the art release zips (bg-art-01.zip ... bg-art-10.zip, flat PNGs inside). art/map.json says which image
+ZIPDIR holds the art release zips (bg-art-01.zip ... bg-art-10.zip, flat PNGs inside), or the same releases unpacked
+into folders (01/ ... 10/). art/map.json says which image
 draws which asset. Each image is cut to what it shows (alpha above 4%, or for an image with no alpha, anything
 brighter than black, which the scene then adds as light), scaled down to the size the scene can use, and written as
 WebP. OUTDIR (default img/) gets the WebPs and index.json, which src/core/sprites.js reads. img/ is not in git: it is
 built from the releases and copied to the site by tools/site.sh.
 
-An image already in OUTDIR's index.json, with its WebP there, is kept as it is, so a change to the map alone rebuilds in
-seconds; --fresh builds every image again (do that when a release replaces an image).
+An image already in OUTDIR's index.json, with its WebP there and at the size its cap now gives, is kept as it is, so a
+change to the map alone rebuilds in seconds; --fresh builds every image again (do that when a release replaces an image).
 
 Needs ImageMagick 7 (magick) and unzip. One image at a time, so it stays light. Prints PASS or FAIL last.
 """
@@ -25,8 +26,11 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
 LIGHTS = ("day", "dusk", "night")
-# the longest side an image keeps, by family: what the scene can show at its nearest, at 1.5x pixels
+# the longest side an image keeps, by family: what the scene can show at its nearest, at 2x pixels, so no painting is
+# drawn bigger than its own pixels (checked over the whole story: the largest draw is 0.91 of an image's pixels)
 CAP = {"city": 768, "islands": 1024, "sea": 512, "air": 384, "space": 768, "aliens": 512}
+# assets drawn bigger than their family's cap allows: the home island is drawn up to 1250 px wide at 2x
+CAP_ASSET = {"islands.siso-home": 1536}
 BUDGET = 40 * 1024 * 1024   # all of img/ together
 
 
@@ -47,10 +51,14 @@ def main():
     files = spec.get("files", {})
     os.makedirs(out, exist_ok=True)
 
-    # every PNG in every zip, by name
+    # every PNG in every zip (or unpacked release folder), by name
     where = {}
     for z in sorted(os.listdir(zipdir)):
-        if z.endswith(".zip"):
+        if os.path.isdir(os.path.join(zipdir, z)):
+            for n in sorted(os.listdir(os.path.join(zipdir, z))):
+                if n.endswith(".png"):
+                    where[n[:-4]] = (os.path.join(zipdir, z, n), None)
+        elif z.endswith(".zip"):
             with zipfile.ZipFile(os.path.join(zipdir, z)) as zf:
                 for n in zf.namelist():
                     if n.endswith(".png"):
@@ -75,16 +83,20 @@ def main():
             old = {}
     tmp = tempfile.mkdtemp(prefix="art-", dir=out)
 
-    def build(name, family):
+    def build(name, family, cap=None):
         if name in done:
             return done[name]
+        cap = cap or CAP.get(family, 768)
         dst = os.path.join(out, name + ".webp")
-        if name in old and os.path.exists(dst):
-            done[name] = {**old[name], "bytes": os.path.getsize(dst)}
+        o = old.get(name)
+        if o and os.path.exists(dst) and o["w"] == max(1, round(o["sw"] * min(1.0, cap / max(o["sw"], o["sh"])))):
+            done[name] = {**o, "bytes": os.path.getsize(dst)}
             return done[name]
         src = os.path.join(tmp, "src.png")
         if name in files:
             src = os.path.join(APP, files[name])
+        elif where[name][1] is None:
+            src = where[name][0]
         else:
             zp, member = where[name]
             with zipfile.ZipFile(zp) as zf, open(src, "wb") as f:
@@ -103,7 +115,6 @@ def main():
         if sw < 8 or sh < 8:
             problems.append(f"{name}: empty after the cut ({box})")
             sw, sh, sx, sy = W, H, 0, 0
-        cap = CAP.get(family, 768)
         k = min(1.0, cap / max(sw, sh))
         ow, oh = max(1, round(sw * k)), max(1, round(sh * k))
         run(["magick", src, "-crop", f"{sw}x{sh}+{sx}+{sy}", "+repage", "-resize", f"{ow}x{oh}!",
@@ -125,7 +136,7 @@ def main():
                     missing.append(f"{aid} {state}: {stem}")
                     continue
                 for l, name in ls.items():
-                    build(name, family)
+                    build(name, family, CAP_ASSET.get(aid))
                 states[state] = ls
             if "idle" in states:
                 pool.append(states)

@@ -2,12 +2,17 @@
 // the long vertical streaks lights throw on night water, and the bloom of bright lights. All of it reads the layer
 // canvases the renderer has just drawn, so a real asset's reflection appears with no work in the asset.
 
+// Scratch canvases by name. grow: the canvas only ever grows, and the caller uses the w x h corner of it. Setting a
+// canvas's size throws its pixels away and makes a new GPU surface, so a band whose height follows the camera (or a
+// boat's picture, a new size for every boat) would otherwise cost a new surface every frame.
 const scratch = new Map();
-function canvas(name, w, h) {
+function canvas(name, w, h, grow = false) {
   let c = scratch.get(name);
   if (!c) { c = document.createElement('canvas'); scratch.set(name, c); }
   w = Math.max(1, Math.ceil(w)); h = Math.max(1, Math.ceil(h));
-  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  if (grow) {
+    if (c.width < w || c.height < h) { c.width = Math.max(c.width, w + 32); c.height = Math.max(c.height, h + 32); }
+  } else if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   return c;
 }
 
@@ -37,9 +42,9 @@ export function mirror(ctx, src, sx, sy, sw, sh, yw, o) {
 
 // Copy a band of a canvas into a scratch canvas (drawing a canvas into itself, slice by slice, would copy it each time).
 export function grab(name, src, sx, sy, sw, sh) {
-  const c = canvas(name, sw, sh);
+  const c = canvas(name, sw, sh, true);   // the caller reads the sw x sh corner
   const g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
+  g.clearRect(0, 0, Math.ceil(sw), Math.ceil(sh));
   g.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
   return c;
 }
@@ -84,19 +89,27 @@ function halve(name, src) {
   return c;
 }
 
-// Bloom: the bright pass softened and added back over the layer, a tight glow and a wide one. The softening is the pass
-// halved again and again and stretched back up (a mip blur): the same light, spread about as far as the old 1.5 px and
-// 5 px blurs at a quarter size spread it, without a filter.
-export function bloom(ctx, b, W, H, amt) {
+// Glow: a layer's bright pass (a quarter of the screen) softened and added back onto that layer: a tight glow and a
+// wide one. The softening is the pass halved again and again and stretched back up (a mip blur); the three blurs are
+// added together at an eighth of the screen first, so the screen takes one draw per layer, not three: at the screen's
+// own pixels a full-screen draw is the dearest thing in the frame. It goes onto the layer it came from, never onto a
+// layer above: the pass carries its layer's coverage, so on a transparent layer it would be a veil that darkens the
+// layers under it (one glow over the top layer turns the sunlit city into black silhouettes at dusk).
+export function glow(ctx, b, W, H, amt) {
   if (amt <= 0.01) return;
   const m1 = halve('bloom:1', b), m2 = halve('bloom:2', m1), m3 = halve('bloom:3', m2), m4 = halve('bloom:4', m3);
+  const out = canvas('glow:out', m1.width, m1.height), og = out.getContext('2d');
+  og.globalAlpha = 1; og.globalCompositeOperation = 'source-over';
+  og.clearRect(0, 0, out.width, out.height);
+  og.globalCompositeOperation = 'lighter'; og.imageSmoothingEnabled = true;
+  for (const [m, a] of [[m2, 0.55], [m3, 0.25], [m4, 0.2]]) { og.globalAlpha = a; og.drawImage(m, 0, 0, out.width, out.height); }
+  og.globalAlpha = 1; og.globalCompositeOperation = 'source-over';
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.min(1, amt);
   ctx.imageSmoothingEnabled = true;
-  for (const [m, a] of [[m2, 0.55], [m3, 0.25], [m4, 0.2]]) {
-    ctx.globalAlpha = Math.min(1, a * amt);
-    ctx.drawImage(m, 0, 0, W, H);
-  }
+  ctx.drawImage(out, 0, 0, W, H);
   ctx.restore();
 }
 
@@ -106,14 +119,14 @@ export function streaks(ctx, b, q, yw, rise, len, t, amt, W) {
   if (amt <= 0.01 || len < 4) return;
   const y0 = Math.max(0, Math.floor((yw - rise) / q)), y1 = Math.max(y0 + 1, Math.floor(yw / q));
   let h = y1 - y0;
-  let c = canvas('streak:0', b.width, h);
+  let c = canvas('streak:0', b.width, h, true);   // a band whose height follows the camera: grow-only, its corner used
   let g = c.getContext('2d');
   g.clearRect(0, 0, c.width, c.height);
   g.drawImage(b, 0, y0, b.width, h, 0, 0, b.width, h);
   let k = 1;
   while (h > 1) {
     const nh = Math.ceil(h / 2);
-    const d = canvas('streak:' + k, b.width, nh);
+    const d = canvas('streak:' + k, b.width, nh, true);
     const dg = d.getContext('2d');
     dg.clearRect(0, 0, d.width, d.height);
     dg.drawImage(c, 0, 0, b.width, h, 0, 0, b.width, nh);
@@ -137,7 +150,7 @@ export function streaks(ctx, b, q, yw, rise, len, t, amt, W) {
   g.globalCompositeOperation = 'source-over';
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const slice = Math.max(2, Math.round(len / 90));
+  const slice = Math.max(2, Math.round(len / 64));   // about 64 wave faces down the streak
   const n = Math.ceil(len / slice);
   // each slice is a wave face: it catches the light or misses it (gaps), and slides sideways by its own amount, so the
   // streak reads as broken dashes rather than a smooth wiggle. Hashed from the slice and a slowly blended time step.

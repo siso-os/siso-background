@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-hub="people" data-theme="dark" data-theme-fixed>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SISO Background: a living world you can build in</title>
+<meta name="description" content="The living scenes and pieces behind SISO's desktop. Turn the day, travel to another city, build your own world and take any piece.">
+<meta name="theme-color" content="#010102">
+<script>if (/^#(?!w=|world$|scenes$|collection$)./.test(location.hash)) location.replace("pieces" + location.hash);   // an address from when the breakdown was here</script>
+<link rel="preload" as="image" href="pic/pic-art-plates-harbor-dusk.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="kit/siso.css">
+<link rel="stylesheet" href="page.css">
+<script defer src="kit/siso.js"></script>
+<script defer src="https://agents.sisolabs.space/frame/labs.js"></script>
+<script type="module" src="page.js"></script>
+</head>
+<body class="k" data-kit-shell="front">
+<a class="k-skip" href="#collection">Skip to every piece</a>
+
+<main>
+  <section class="w" id="world" aria-label="The world">
+    <img class="w-still" src="pic/pic-art-plates-harbor-dusk.webp" alt="A harbour city across the water at dusk" fetchpriority="high">
+    <canvas class="w-canvas" aria-hidden="true"></canvas>
+
+    <header class="top">
+      <a class="top-name" href="https://sisolabs.space"><svg class="lion" aria-hidden="true"><use href="#i-lion"/></svg><span>SISO Background</span></a>
+      <labs-menu></labs-menu>
+      <nav class="top-links" aria-label="On this page"><a href="#scenes">Scenes</a><a href="#collection">Pieces</a></nav>
+    </header>
+
+    <div class="hero" data-hero>
+      <h1>Turn the sun</h1>
+      <button class="k-btn hero-go" data-kind="primary" type="button" data-build>Build your own</button>
+    </div>
+
+    <ul class="k-sr" data-keys aria-label="Pieces in the world. Arrow keys move one, plus and minus bring it nearer or further, Delete removes it."></ul>
+
+    <div class="pick" data-pick role="toolbar" aria-label="This piece" hidden>
+      <button type="button" data-do="look">Look closer</button>
+      <button type="button" data-do="back">Back</button>
+      <button type="button" data-do="forward">Forward</button>
+      <button type="button" data-do="flip">Flip</button>
+      <button type="button" data-do="remove">Remove</button>
+    </div>
+
+    <div class="deck">
+      <div class="places k-seg" data-places role="group" aria-label="Place"></div>
+      <div class="dial" data-dial>
+        <svg class="dial-ring" viewBox="0 0 300 100" aria-hidden="true">
+          <defs>
+            <radialGradient id="dial-light" gradientUnits="userSpaceOnUse" cx="150" cy="20" r="150"><stop offset="0" stop-color="#fff"/><stop offset=".18" stop-color="#ffc27a"/><stop offset=".6" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></radialGradient>
+          </defs>
+          <path class="dial-far" d="M24 50 A126 32 0 0 1 276 50"/>
+          <path class="dial-near" d="M24 50 A126 32 0 0 0 276 50"/>
+        </svg>
+        <span class="dial-sun" data-sun role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="24" aria-valuenow="18" aria-valuetext="Dusk"><i></i></span>
+        <button type="button" data-hour="1">Day</button>
+        <button type="button" data-hour="0">Dawn</button>
+        <button type="button" data-hour="2">Dusk</button>
+        <button type="button" data-hour="3">Night</button>
+      </div>
+    </div>
+
+    <div class="tools" data-tools hidden>
+      <button class="k-btn" type="button" data-empty>Clear</button>
+      <button class="k-btn" type="button" data-link><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy link</button>
+      <button class="k-btn" type="button" data-save>Save as a picture</button>
+      <button class="k-btn" type="button" data-kind="primary" data-done>Done</button>
+    </div>
+
+    <div class="shelf" data-shelf inert>
+      <div class="shelf-tabs" data-shelf-tabs role="group" aria-label="Kinds of piece"></div>
+      <div class="shelf-row" data-shelf-row></div>
+    </div>
+    <p class="say" data-say role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="sec" id="scenes" aria-labelledby="scenes-h">
+    <div class="sec-head">
+      <div><h2 id="scenes-h">Scenes that play live</h2><p>Real frames from the one endless scene. Open one and it carries on from there.</p></div>
+      <button class="k-btn" type="button" data-embed><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy the embed</button>
+    </div>
+    <div class="reel" data-reel tabindex="0" role="group" aria-label="Scenes"></div>
+  </section>
+
+  <section class="sec" id="collection" aria-labelledby="coll-h">
+    <div class="sec-head">
+      <div><h2 id="coll-h">Every piece</h2><p data-count></p></div>
+      <label class="find"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="k-sr">Search the pieces</span><input type="search" data-search placeholder="Search islands, boats, skies" autocomplete="off"></label>
+    </div>
+    <div class="fams" data-fams role="group" aria-label="Kinds"></div>
+    <div data-groups><p class="k-empty">Opening the collection.</p></div>
+  </section>
+</main>
+
+<dialog class="look" data-look aria-labelledby="look-name">
+  <div class="look-stage" data-look-stage></div>
+  <div class="look-side">
+    <h2 id="look-name" data-look-name tabindex="-1"></h2>
+    <p class="look-line" data-look-line></p>
+    <div class="k-seg look-hours" data-look-hours role="group" aria-label="Its pictures" hidden></div>
+    <dl class="look-facts" data-look-facts></dl>
+    <div class="look-do" data-look-do></div>
+    <div class="look-code" data-look-code hidden></div>
+  </div>
+  <div class="look-nav">
+    <button class="k-icon-btn" type="button" data-prev aria-label="Piece before"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+    <button class="k-icon-btn" type="button" data-next aria-label="Next piece"><svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+    <button class="k-icon-btn" type="button" data-close-look aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+</dialog>
+
+<labs-footer></labs-footer>
+</body>
+</html>

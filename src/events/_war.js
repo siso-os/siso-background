@@ -126,9 +126,12 @@ const WARM = [255, 150, 70];
 // One overlay at depth z drawing every light additively: a soft sprite on what is around it (the faces of the towers,
 // the smoke, the air), and for lights near the water a broken column on the sea under them. a is the strength at
 // night; by day the same lights are a quarter as strong. lights: [{ x, y, z, r, c, a, water }]
-export function lightOverlay(z, lights, { waterZ = 1.035 } = {}) {
+// at (optional): draw it in depth order at that depth instead of as an overlay. An overlay is drawn after everything in
+// its layer, so the light of a blast on the city lit the boats in front of the city and laid its glitter over them;
+// in depth order it goes under them.
+export function lightOverlay(z, lights, { waterZ = 1.035, at = null } = {}) {
   return {
-    overlay: true, z,
+    ...(at != null ? { screen: true, z: at } : { overlay: true, z }),
     draw(ctx, v, L, t) {
       const night = 0.22 + 0.78 * clamp(L.night * 1.25);
       ctx.globalCompositeOperation = 'lighter';
@@ -145,13 +148,13 @@ export function lightOverlay(z, lights, { waterZ = 1.035 } = {}) {
           if (depth <= 2 || yw >= v.H) continue;
           // a glitter path: soft glints, crowded at the waterline and spreading toward the viewer, each its own width
           // and offset, some winking out as the swell passes
-          const n = Math.max(6, Math.min(30, Math.round((depth / (v.k * 3.2)) * Math.min(1, 0.4 + a))));
+          const n = Math.max(3, Math.min(12, Math.floor(160 / lights.length), Math.round((depth / (v.k * 8)) * Math.min(1, 0.4 + a))));   // a dozen at most, fewer when there are dozens of lights
           const w0 = Math.min(r * 1.1, v.k * 80), sd = Math.round(l.x) % 997, spr = lightSprite(l.c || WARM), sw = Math.floor(t * 2.5);
           for (let k = 0; k < n; k++) {
             if (hr(k + 13, sd + sw) < 0.18) continue;
             const f = (k + 0.5) / n, g = f ** 1.5, yy = yw + 1 + g * depth;
             const w = w0 * (0.25 + 0.75 * (1 - f) ** 0.7) * (0.4 + 0.8 * hr(k + 31, sd)) * (0.75 + 0.25 * Math.sin(t * 5 + k * 2.1));
-            const th = v.k * (1.1 + 2.4 * g), dx = (hr(k, sd) - 0.5) * w0 * 0.5 + Math.sin(t * 2.3 + k * 1.9) * v.k * 3;
+            const th = v.k * (1.6 + 3.6 * g), dx = (hr(k, sd) - 0.5) * w0 * 0.5 + Math.sin(t * 2.3 + k * 1.9) * v.k * 3;
             ctx.globalAlpha = Math.min(1, a * 0.85 * (1 - f) ** 1.3 * (0.5 + 0.5 * hr(k + 7, sd)));
             ctx.drawImage(spr, x - w / 2 + dx, yy - th, w, th * 2);
           }
@@ -193,8 +196,10 @@ export function flush(out, lights, flashes) {
   if (sum > KNEE) { const sc = (KNEE + (sum - KNEE) / 3) / sum; lights = lights.map((l) => ({ ...l, a: l.a * sc })); }
   const mid = lights.filter((l) => l.z < 0.9), main = lights.filter((l) => l.z >= 0.9 && l.z < 1.12), near = lights.filter((l) => l.z >= 1.12);
   if (mid.length) out.push(lightOverlay(0.89, mid, { waterZ: 0.9 }));
-  if (main.length) out.push(lightOverlay(1.03, main));
-  if (near.length) out.push(lightOverlay(1.2, near));
+  // the main layer's: just past its shore split (1.04), after the city's mirror and before the nearest lane's boats
+  // (from 1.05); the near layer's: before its first boats (1.16)
+  if (main.length) out.push(lightOverlay(1.03, main, { at: 1.0405 }));
+  if (near.length) out.push(lightOverlay(1.2, near, { at: 1.121 }));
   if (flashes && flashes.length) out.push(skyFlash(flashes));
   return out;
 }

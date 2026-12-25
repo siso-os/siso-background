@@ -8,7 +8,8 @@ and hands you the camera whenever you want it.</p>
 
 <p align="center">
   <a href="https://background.sisolabs.space/scene"><b>Play the scene</b></a> ·
-  <a href="https://background.sisolabs.space">Every asset, broken down</a> ·
+  <a href="https://background.sisolabs.space">Build your own</a> ·
+  <a href="https://background.sisolabs.space/pieces">Every asset, broken down</a> ·
   <a href="#run-it">Run it</a> ·
   MIT
 </p>
@@ -93,7 +94,7 @@ Let go, and 15 seconds later the camera eases back onto the story.
 
 ## Every asset, broken down
 
-<a href="https://background.sisolabs.space"><img src="media/breakdown.webp" alt="The breakdown page: every asset as a still on black, by family" width="100%"></a>
+<a href="https://background.sisolabs.space/pieces"><img src="media/breakdown.webp" alt="The breakdown page: every asset as a still on black, by family" width="100%"></a>
 
 [background.sisolabs.space](https://background.sisolabs.space) shows every piece on black, by family: skies,
 mountains, islands, cities, boats, aircraft, defences, effects, space and aliens. Click one to flip through them
@@ -109,6 +110,8 @@ scenes; anything that can show an image can play them.
 
 ## How it's built
 
+- `front/` is the site's front page: one living world to turn the sun in and build in, then every piece. `tools/front.mjs`
+  makes its pictures from the stills and the painted art; a new asset gets a row in `front/data/pieces.json`.
 - `index.html` is the scene, `breakdown.html` is every asset as stills on black (`node tools/stills.mjs` paints
   them; they aren't committed), and `assets.html` is the older live gallery.
 - `CONTRACT.md` says how every piece is made; read it before you add one. `ASSETS.md` lists every asset, its states
@@ -144,6 +147,7 @@ Query options:
 | `&freeze=1&t=30` | Hold one moment |
 | `&events=hellfire` | Play only that event |
 | `&y=-6900` | Start in space |
+| `?embed=1` | A live background in another app's frame, such as T3 Code's theme `backgroundPage`: every pixel the screen has, no controls; it posts `ready` to its parent and pauses when told |
 
 Check it. Each check prints PASS or FAIL last, and they need Chromium and ImageMagick:
 
@@ -151,6 +155,8 @@ Check it. Each check prints PASS or FAIL last, and they need Chromium and ImageM
 - `node tools/check.mjs`: every asset.
 - `node tools/engine-check.mjs`, `node tools/events-check.mjs` and `node tools/gallery-check.mjs`.
 - `node tools/perf.mjs`: frame times; FAIL on a stall.
+- `node tools/embed-check.mjs`: `?embed=1` in a sandboxed frame from another origin says ready, draws at the window's
+  size times devicePixelRatio, shows no controls, and stops while its parent says paused.
 - `node tools/clean-check.mjs`: fails if any file names a path on someone's own machine, because this folder is
   published as it is.
 
@@ -158,8 +164,17 @@ Film it: `node tools/film.mjs FILM/a --from 0 --to 330 --fps 8 --size 960x540` w
 the story (split the loop into parts and run them side by side; a rerun picks up where it stopped). Then
 `python3 tools/cut.py FILM` cuts them into this README's media and the desktop chapters.
 
-Publish the site: `tools/site.sh` builds it into `site/` (the breakdown at `/`, the scene at `/scene`), then
+Film it as a video, for a background that plays where the live scene is too heavy (on an M1 the scene took T3 to
+28 fps and held each keystroke about 50 ms; a VP9 film plays on the chip's video decoder instead):
+`node tools/film.mjs FILM/a --from 0 --to 110 --fps 30 --size 1280x800 --scale 2 --q "story=1&dpr=2&sky=1e9" --gpu
+--video FILM/a.mkv --enc "-c:v libx264 -preset veryfast -crf 14"` films a third of the loop at a laptop's 2560x1600
+straight into a near-lossless master, with no frames on disk. Film the other two thirds side by side, then encode the
+three into one VP9 WebM, limited-range BT.709 as the default `--video` encode does.
+
+Publish the site: `tools/site.sh` builds it into `site/` (the front page at `/`, the breakdown at `/pieces`, the scene at `/scene`), then
 `npx wrangler deploy` from this folder puts it on background.sisolabs.space.
+Git holds neither the painted art nor the chapters, so a fresh checkout takes both from the live site first
+(`node tools/keep.mjs`).
 
 Made by [SISO](https://www.sisolabs.space). Code: MIT. The photo art under `art/isles/marina` and `art/isles/fx` is
 MIT, from an earlier SISO project.
