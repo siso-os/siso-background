@@ -20,20 +20,27 @@ the SISO lion crest on the home island. Time is the only state, so any second of
 machine.
 
 <!-- siso-bigger:start siso-background. Written by bigger.py from bigger.json in SISO's platform repo. Edit it there, not here. -->
-## The bigger picture
-
-<a href="https://www.sisolabs.space/ecosystem/zoom/#siso-background"><picture><source media="(max-width: 600px)" srcset="https://www.sisolabs.space/ecosystem/zoom/siso-background-phone.svg"><img src="https://www.sisolabs.space/ecosystem/zoom/siso-background.svg" width="820" alt="A slow zoom out from Background, to the part of SISO it belongs to, to all seven parts, to every kind of business."></picture></a>
-
-Agents are going to run a lot of the world's businesses. They'll need software that's right, tools they can trust, and somewhere to look things up. We build those parts, in the open where we can, and each one makes the others better. The aim: any business says how it works, and gets a system of its own.
+## Quick start
 
 | | Background |
 |---|---|
-| **Where it fits** | One of two tools in UI Hub, which makes the screens good. |
+| **Try it** | [Play the live scene](https://background.sisolabs.space/scene) · [Every asset](https://background.sisolabs.space/) |
 | **Today** | A living sky war drawn in code: 15 scenes that run by themselves, and about 80 pieces you can take apart. |
+| **Where it fits** | An experiment. Nothing else we make depends on it. See it at work in [Agency OS](https://agency-os.sisolabs.space/) ([sample agency](https://business-os-kit.siso-show.pages.dev/workspace?as=agency)). |
+| **The main repos** | [Bedrock](https://github.com/siso-os/siso-ecosystem) · [Bedrock Machine](https://github.com/siso-os/siso-disk-os) · [Agency OS](https://agency-os.sisolabs.space/) · [Agent OS](https://github.com/siso-os/agent-os) · [Great Library](https://github.com/siso-os/great-library) |
+
+### The bigger picture
+
+<a href="https://www.sisolabs.space/ecosystem/zoom/#siso-background"><picture><source media="(max-width: 600px)" srcset="https://www.sisolabs.space/ecosystem/zoom/siso-background-phone.svg"><img src="https://www.sisolabs.space/ecosystem/zoom/siso-background.svg" width="820" alt="A slow zoom out from Background, to the part of SISO it belongs to, to the whole of SISO, to every kind of business."></picture></a>
+
+Agents are going to run a lot of the world's businesses. They'll need software that's right, tools they can trust, and somewhere to look things up. We build those parts, in the open where we can, and each one makes the others better. The aim: any business says how it works, and gets a system of its own.
+
+| Direction | Background |
+|---|---|
 | **At 100 times the size** | Whole worlds made by agents, with every island, ship and sky free to take. |
 | **The impossible job** | If you can picture a place, an agent can build it, and you can fly around inside. |
 
-The last two rows are where we're heading, not what it does yet. [See how all the parts fit together](https://www.sisolabs.space/ecosystem/).
+The two rows above are where we're heading, not what it does yet. [Agency OS](https://agency-os.sisolabs.space/) · [See how all the parts fit together](https://www.sisolabs.space/ecosystem/).
 <!-- siso-bigger:end -->
 
 ## The story
